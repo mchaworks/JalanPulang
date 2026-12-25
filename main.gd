@@ -9,7 +9,7 @@ func _ready() -> void:
 	await get_tree().process_frame
 	var s := Sky.new(); s.sky_material = sky
 	s.radiance_size = Sky.RADIANCE_SIZE_32; sky.sun_angle_max = 12.0; sky.sun_curve = 0.08
-	env.background_mode = Environment.BG_SKY; env.sky = s; env.fog_enabled = true; env.fog_sky_affect = 0.0
+	env.background_mode = Environment.BG_SKY; env.sky = s  # kabut diatur fog_controller
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY; env.tonemap_mode = Environment.TONE_MAPPER_FILMIC; env.tonemap_exposure = 0.85; env.ambient_light_energy = 0.6
 	var we := WorldEnvironment.new(); we.environment = env; add_child(we)
 	sun.rotation_degrees = Vector3(-28,35,0); sun.shadow_enabled = true; sun.light_color = Color("ffe2ae")
@@ -25,6 +25,7 @@ func _ready() -> void:
 	cam.fov = 72; cam.near = 0.12; cam.far = 2500; add_child(cam); cam.current = true
 	await get_tree().process_frame
 	await scenery_start()
+	var life := preload("res://scripts/world/ranau_life.gd").new(); life.game = self; add_child(life)
 	hud = load("res://hud.gd").new(); hud.game = self
 	var layer := CanvasLayer.new(); add_child(layer); layer.add_child(hud)
 	var gen := AudioStreamGenerator.new(); gen.mix_rate = 22050; gen.buffer_length = 0.1
@@ -46,18 +47,18 @@ func warm_up() -> void:
 	rain.emitting = true; fireflies.emitting = true
 	headlight.visible = true; headlight.light_energy = 1.0
 	for i in 4: await get_tree().process_frame
-	sky_t = 10.0; scenery(0.0)
+	snap_light()
 
 func _process(delta: float) -> void:
 	var dt := minf(delta,0.05)
 	drive(dt)
 	if foot: walk(dt)
 	bike.position = pos; bike.rotation.y = yaw
-	body.rotation = Vector3(-pit,0,-lean); body.position.y = (0.68 if pit > 0 else 0.75)*sin(absf(pit))
+	body.rotation = Vector3(-pit+dive,0,-lean); body.position.y = (0.68 if pit > 0 else 0.75)*sin(absf(pit))+susp
 	for n in ["fw","bw"]:
 		var w: Node3D = parts[n]
 		if w: w.rotate_x(vel.length()*dt/0.375)
-	parts["front"].rotation.y = steer*0.35/(1+vel.length()/15)
+	parts["front"].rotation.y = steer*0.35/(1+vel.length()/15)+susp_fv*0.012*shake_amt  # setang ikut bergetar halus
 	var rider: Node3D = parts["rider"]
 	rider.visible = not foot and (cam_mode != 1 or in_menu)
 	parts["tangan"].visible = not foot and cam_mode == 1 and not in_menu

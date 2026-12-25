@@ -1,25 +1,38 @@
 extends "res://scripts/controls.gd"
 
-const DAY_STEP := 90.0  # detik per suasana
-# [tinggi matahari, arah, warna, energi, langit atas, cakrawala, kabut, ambient]
+const DAY_STEP := 75.0  # detik per suasana
+const HOUR_NAMES := ["pagi","siang","sore","golden hour","senja","malam"]
+# [tinggi matahari, arah, warna, energi, langit atas, cakrawala, kabut, ambient, lampu, pekat bayangan, pendar daun]
 const TIMES := [
-	[-12.0,80.0,"ffd9b0",0.55,"7d9ab8","e8d8c4",0.0045,0.6],
-	[-52.0,35.0,"fff2dc",0.95,"2f74cc","bcdcf2",0.0012,0.65],
-	[-16.0,-40.0,"ffb466",0.9,"5a6fa8","f3a262",0.0022,0.55],
-	[-8.0,-75.0,"8c8fd0",0.3,"1d2450","6a5a86",0.0025,0.5],
-	[-40.0,20.0,"9db4ff",0.16,"050816","18203a",0.0022,0.35]]
+	[-14.0,80.0,"ffd4a0",0.6,"6f97bd","ecd9c6",0.0038,0.7,0.0,0.6,0.09],
+	[-55.0,35.0,"fff4e2",0.95,"2f74cc","bcdcf2",0.0010,0.65,0.0,0.85,0.11],
+	[-30.0,-20.0,"ffdca8",0.95,"3f76bd","d6d8d4",0.0012,0.62,0.0,0.85,0.10],
+	[-13.0,-48.0,"ffb45a",1.1,"5579b0","f7bd72",0.0016,0.6,0.1,0.8,0.09],
+	[-5.0,-70.0,"ff7f5c",0.5,"3a3a74","ee7f78",0.0022,0.55,0.7,0.6,0.04],
+	[-42.0,20.0,"9db4ff",0.2,"0b1230","26325a",0.0018,0.75,1.0,0.5,0.008]]
 
 var day_t := 1.0*DAY_STEP  # mulai siang cerah
+var light_t := 1.0*DAY_STEP  # jam yang sedang tampil; mengejar day_t bila melompat
+const Fog := preload("res://scripts/env/fog_controller.gd")
+var fog_ctl := Fog.new(env)
 var sky_t := 1.0
 var fireflies := CPUParticles3D.new()
 var lamp_mat := StandardMaterial3D.new()
 var headlight := SpotLight3D.new()
 var rain := CPUParticles3D.new()
+# campuran cuaca: bergeser pelan supaya tidak ada pergantian mendadak
+var cover := 0.0; var rain_mix := 0.0; var fog_mix := 0.0
+var sky_now: Array = []  # [atas, cakrawala] yang sedang tampil
 var rain_audio: AudioStreamGeneratorPlayback; var rain_gain := 0.0; var rain_low := 0.0
 
 func set_weather() -> void:
 	wet = weather == 2
 	sky_t = 1.0  # terapkan suasana di frame berikutnya
+
+func snap_light() -> void:  # langsung ke suasana tujuan (awal game dan potret)
+	cover = [0.0,0.6,1.0,0.55][weather]; rain_mix = float(weather == 2); fog_mix = float(weather == 3)
+	light_t = day_t
+	sky_now = []; sky_t = 1.0; scenery(0.0)
 
 func road_point(a: float, off: float) -> Vector3:
 	var p := Vector3(cos(a)*(rr(a)+off),0,sin(a)*(rr(a)+off))
@@ -30,25 +43,44 @@ func part(list: Array, origin: Vector3, heading: float, offset: Vector3, size: V
 	var b := Basis(Vector3.UP,heading)
 	list.append([Transform3D(b*Basis.from_scale(size),origin+b*offset),Color(color)])
 
-func batch(mesh: Mesh, m: Material, list: Array, group := "detail") -> void:
-	var sectors := {}
+# petak grid, bukan irisan sudut: irisan sudut mencampur jalan dalam dan lingkar luar (ratusan meter)
+# sehingga culling tidak bekerja dan benda dekat bisa hilang di kualitas rendah
+const CELL := 128.0
+
+func batch(mesh: Mesh, m: Material, list: Array, group := "detail", shadow := 0, far := 0.0) -> void:
+	var cells := {}
 	for e in list:
 		var o: Vector3 = e[0].origin
-		var k := floori((atan2(o.z,o.x)+PI)/(TAU/24))
-		if not sectors.has(k): sectors[k] = []
-		sectors[k].append(e)
-	for k in sectors: batch_one(mesh,m,sectors[k],group)
+		var k := Vector2i(floori(o.x/CELL),floori(o.z/CELL))
+		if not cells.has(k): cells[k] = []
+		cells[k].append(e)
+	for k in cells: batch_one(mesh,m,cells[k],group,shadow,far)
 
-func batch_one(mesh: Mesh, m: Material, list: Array, group: String) -> void:
+# jarak pandang diukur dari tengah petak: radius petak ikut ditambahkan supaya isi terjauh tidak hilang
+func cell_radius(list: Array) -> float:
+	var first: Vector3 = list[0][0].origin
+	var lo := Vector2(first.x,first.z); var hi := lo
+	for e in list:
+		var o: Vector3 = e[0].origin
+		lo = lo.min(Vector2(o.x,o.z)); hi = hi.max(Vector2(o.x,o.z))
+	return lo.distance_to(hi)*0.5
+
+# far > 0: jarak pandang tetap (tidak ikut preset kualitas)
+func batch_one(mesh: Mesh, m: Material, list: Array, group: String, shadow := 0, far := 0.0) -> void:
+	if list.is_empty(): return
 	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = true
 	mm.mesh = mesh; mm.instance_count = list.size()
 	for i in list.size():
 		mm.set_instance_transform(i,list[i][0]); mm.set_instance_color(i,list[i][1])
-	var o := MultiMeshInstance3D.new(); o.multimesh = mm; o.material_override = m; o.cast_shadow = 0
-	add_child(o); o.add_to_group(group)
+	var o := MultiMeshInstance3D.new(); o.multimesh = mm; o.material_override = m; o.cast_shadow = shadow
+	var r := cell_radius(list)
+	o.set_meta("r",r)
+	add_child(o)
+	if far > 0.0: o.visibility_range_end = far+r
+	else: o.add_to_group(group)
 
 func build_roadside() -> void:
-	var boxes := []; var roofs := []; var lamps := []; var tops := []
+	var boxes := []; var roofs := []; var lamps := []; var tops := []; var homes := []
 	for site in sites():
 		var p := road_point(site["a"],site["off"]); var h: float = site["h"]; var i: int = site["i"]
 		if site["kind"] == "pole":
@@ -57,13 +89,22 @@ func build_roadside() -> void:
 			tops.append([p+Vector3.UP*5.75,Basis(Vector3.UP,h).x*0.55])
 		elif site["kind"] == "house":
 			var warung := i%3 == 0
-			var wall: String = "b9794a" if warung else ["d8cdb4","a9bdb0","c9a39a"][i%3]
+			var front := -1.0 if site.get("side",site["off"]) > 0 else 1.0
+			if not warung:
+				call("house",boxes,roofs,lamps,p,h,front,i)
+				continue
+			call("plinth",boxes,p,h,front)
+			var style := int(hash2(i,41)*3.0)%3
+			if style > 0:
+				call("warung",boxes,lamps,p,h,front,i,style)
+				sign_at(p+Vector3.UP*3.3+Basis(Vector3.UP,h).x*front*3.0,["Warung Bu Sri\nkopi panas","Tambal Ban\n24 jam","Warung Pulang\nmampir dulu"][(i/3)%3])
+				continue
+			var wall: String = ["b9794a","8a6440","a9bdb0","d8cdb4"][int(hash2(i,8)*4.0)%4]
 			part(boxes,p,h,Vector3(0,1.3,0),Vector3(3.5,2.8,5),wall)
-			part(roofs,p,h,Vector3(0,3.45,0),Vector3(4.6,1.5,5.8),"5c5f63" if warung else "8a3f2c")
+			part(get("hips") if i%2 == 0 else roofs,p,h,Vector3(0,3.45,0),Vector3(4.6,1.5,5.8),["5c5f63","7a6a58","4f6f78","8a3f2c"][int(hash2(i,9)*4.0)%4])
 			for face in [-1.78,1.78]:
 				for z in [-1.2,1.2]:
 					part(lamps,p,h,Vector3(face,1.4,z),Vector3(0.05,0.8,0.9),"ffd27a")
-			var front := -1.0 if site.get("side",site["off"]) > 0 else 1.0
 			part(boxes,p,h,Vector3(front*1.77,0.85,0),Vector3(0.08,1.75,0.85),"5b3b25")  # pintu
 			for face in [-1.79,1.79]:
 				for z in [-1.2,1.2]:
@@ -74,9 +115,6 @@ func build_roadside() -> void:
 			part(lamps,p,h,Vector3(front*2.9,2.05,0),Vector3(0.22,0.3,0.22),"ffb050")
 			if warung:
 				sign_at(p+Vector3.UP*3.0+Basis(Vector3.UP,h).x*front*3.2,["Warung Bu Sri\nkopi panas","Tambal Ban\n24 jam","Warung Pulang\nmampir dulu"][(i/3)%3])
-			elif i%2 == 0:  # jemuran di samping rumah
-				part(boxes,p,h,Vector3(0,1.6,3.6),Vector3(3.0,0.03,0.03),"333333")
-				for k in 4: part(boxes,p,h,Vector3(-1.1+k*0.72,1.25,3.6),Vector3(0.5,0.65,0.04),["c94f4f","e8e2d0","4f6fa8","d9a53f"][k])
 			if warung:
 				part(boxes,p,h,Vector3(2.3 if site["off"] < 0 else -2.3,0.45,0),Vector3(0.5,0.1,2.6),"6b4a2f")
 			house_detail(lamps,p,h,front,warung,i)
@@ -107,6 +145,7 @@ func build_roadside() -> void:
 	lamp_mat.vertex_color_use_as_albedo = true; lamp_mat.emission_enabled = true; lamp_mat.emission = Color("ffb347")
 	var box := BoxMesh.new(); var prism := PrismMesh.new()
 	batch(box,plain,boxes); batch(prism,plain,roofs); batch(box,lamp_mat,lamps)
+	batch(call("hip_mesh"),plain,get("hips"))
 	build_detail(plain)
 	build_destinations(plain)
 
@@ -143,21 +182,21 @@ func build_story(boxes: Array, lamps: Array) -> void:
 		var a := hash2(i,11)*TAU
 		var off := (7.0+hash2(i,12)*9.0)*(1.0 if hash2(i,13) > 0.5 else -1.0)
 		var p := road_point(a,off)
-		if reserved(p.x,p.z,1.5) or lake_d(Vector2(p.x,p.z)) < 62: continue
+		if not call("can_place",p.x,p.z,1.0): continue
 		var k := 0.3+hash2(i,14)*0.7
 		if i%3 == 0: part(rocks,p,a,Vector3(0,0.1,0),Vector3(k,k*0.6,k*0.8),"7d776c")
-		else: part(bushes,p,a,Vector3(0,k*0.35,0),Vector3(k*1.3,k,k*1.3),["55702f","6c8236","8a8a3a"][i%3])
+		else: part(bushes,p,a,Vector3.ZERO,Vector3.ONE*(k+0.3),["ffffff","e6e6c8","d8f0d0"][i%3])
 	var plain := StandardMaterial3D.new(); plain.vertex_color_use_as_albedo = true; plain.vertex_color_is_srgb = true; plain.roughness = 1.0
 	var low := SphereMesh.new(); low.radius = 0.7; low.height = 1.4; low.radial_segments = 6; low.rings = 2
-	batch(rock_mesh(),plain,rocks,"clutter")
-	batch(solid_mesh([[ball(0.6,0.9),Vector3.ZERO,"ffffff"],[ball(0.45,0.7),Vector3(0.45,-0.05,0.15),"d5d5d5"],[ball(0.4,0.65),Vector3(-0.4,-0.08,-0.2),"ebebeb"]]),plain,bushes,"clutter")
+	batch(call("stone",10,0.7,0.8),plain,rocks,"clutter")
+	batch(call("bush",0),plain,bushes,"clutter")
 
 func build_lakeside(boxes: Array) -> void:
 	# pagar pengaman di sisi danau
 	for i in 300:
 		var t := i*TAU/300.0
 		var p := lake_point(t,LAKE_ROAD-3.2); var q := lake_point(t+TAU/300.0,LAKE_ROAD-3.2)
-		if Geometry2D.get_closest_point_to_segment(p,LINK_A,LINK_B).distance_to(p) < 9.0 or branch_dist(p) < 9.0: continue
+		if absf(wrapf(t,-PI,PI)) < 0.2 or branch_dist(p) < 9.0: continue
 		var h := atan2(q.x-p.x,q.y-p.y)
 		var base := Vector3(p.x,1.2,p.y)
 		part(boxes,base,h,Vector3(0,0.4,0),Vector3(0.14,0.8,0.14),"8f9498")
@@ -167,11 +206,11 @@ func build_lakeside(boxes: Array) -> void:
 	var shrubs := []
 	for i in 520:
 		var p := lake_point(i*TAU/520.0+hash2(i,51)*0.01,75.0+hash2(i,52)*3.0)
-		if Geometry2D.get_closest_point_to_segment(p,LINK_A,LINK_B).distance_to(p) < 9.0 or branch_dist(p) < 9.0: continue
+		if absf(shore_angle(p.x,p.y)) < 0.2 or branch_dist(p) < 9.0: continue
 		var k := 0.7+hash2(i,53)*1.3
-		part(shrubs,Vector3(p.x,hgt(p.x,p.y),p.y),hash2(i,54)*TAU,Vector3(0,k*0.3,0),Vector3(k*1.4,k,k*1.4),["3f6b2c","55802f","6d9438"][i%3])
+		part(shrubs,Vector3(p.x,hgt(p.x,p.y),p.y),hash2(i,54)*TAU,Vector3.ZERO,Vector3.ONE*k,["ffffff","dcecc8","f0f0d0"][i%3])
 	var sm := StandardMaterial3D.new(); sm.vertex_color_use_as_albedo = true; sm.vertex_color_is_srgb = true; sm.roughness = 1.0
-	batch(ball(0.6,0.95),sm,shrubs,"clutter")
+	batch(call("bush",1),sm,shrubs,"clutter")
 	# cermin tikungan
 	for t in [0.5,2.0,3.6,5.2]:
 		var p := lake_point(t,LAKE_ROAD-3.6)
@@ -180,30 +219,30 @@ func build_lakeside(boxes: Array) -> void:
 		var disc := inst(cylinder(0.55,0.55,0.08,16),mat(Color("dfe8ee")))
 		disc.position = at+Vector3.UP*3.3; disc.rotation = Vector3(PI/2,-t,0); disc.visibility_range_end = 200.0
 	# beringin besar dengan akar gantung, menaungi jalan
-	var trunk := mat(Color("4a3a2c")); var leaf := mat(Color("2f5c34")); var leaf2 := mat(Color("46763a"))
 	var n := 0
 	for t in [0.25,1.2,2.6,4.2,5.6]:
 		var p := lake_point(t,LAKE_ROAD+4.0)
 		if Geometry2D.get_closest_point_to_segment(p,LINK_A,LINK_B).distance_to(p) < 10.0: continue
 		var inward := (LAKE-p).normalized()
 		var at := Vector3(p.x,1.0,p.y); var over := Vector3(inward.x,0,inward.y)
-		var stem := inst(cylinder(0.7,1.3,8.0,9),trunk)
-		stem.position = at+Vector3.UP*4.0; stem.visibility_range_end = 450.0
+		var tree := [[cylinder(0.7,1.3,8.0,9),Vector3.UP*4.0,"4a3a2c"]]
+		round_blocks.append([p,1.2])
 		for k in 11:
 			n += 1
 			var c := at+over*(hash2(n,1)*9.0)+Vector3((hash2(n,2)-0.5)*9.0,7.5+hash2(n,3)*4.0,(hash2(n,4)-0.5)*9.0)
-			var crown := inst(ball(2.4+hash2(n,5),3.4),leaf if k%2 == 0 else leaf2)
-			crown.position = c; crown.visibility_range_end = 450.0
+			tree.append([ball(2.4+hash2(n,5),3.4),c-at,"2f5c34" if k%2 == 0 else "46763a"])
 			if k%2 == 0: part(boxes,c,0.0,Vector3(0,-3.0,0),Vector3(0.06,3.6,0.06),"6b5a40")
+		var big := inst(call("compose",tree),null); big.position = at; big.visibility_range_end = 450.0
 	sign_at(Vector3(LINK_A.x+12.0,4.5,LINK_A.y+6.0),"Danau Ranau")
 
 func build_coast(boxes: Array) -> void:
-	var rock := mat(Color("8d8778")); var green := mat(Color("3f6b32"))
-	var palm := tree_palm()
+	var tinted := mat(Color.WHITE,true)
+	var cliffs := []; var crowns := []; var shore := [[],[]]
 	for i in 150:
 		var a := SEA_A-0.34+i*0.68/150.0
 		var h := -a
 		# tembok batu dan patok belang di sisi laut
+		if absf(a-(SEA_A-0.06))*r2(a) < 5.0: continue  # celah jalan turun ke pantai
 		var wall := road_point(a,r2(a)+7.2-rr(a))
 		part(boxes,wall,h,Vector3(0,0.35,0),Vector3(0.6,0.7,r2(a)*0.68/150.0+0.3),"9a9384")
 		if i%3 == 0:
@@ -215,15 +254,16 @@ func build_coast(boxes: Array) -> void:
 		if i%2 == 0 and absf(wrapf(a-SEA_A,-PI,PI))*r2(a) > 16.0:
 			var high := 7.0+hash2(i,21)*9.0
 			var cliff := road_point(a,r2(a)-11.5-rr(a))
-			var block := inst(ball(3.6,high*2.0),rock)
-			block.position = cliff; block.visibility_range_end = 500.0
-			var bush := inst(ball(2.6,3.4),green)
-			bush.position = cliff+Vector3.UP*high; bush.visibility_range_end = 400.0
+			cliffs.append([Transform3D(Basis.from_scale(Vector3(3.6,high,3.6)),cliff),Color("8d8778")])
+			crowns.append([Transform3D(Basis.from_scale(Vector3(2.6,1.7,2.6)),cliff+Vector3.UP*high),Color("3f6b32")])
 		if i%7 == 0:
-			var shore := road_point(a,r2(a)+52.0+hash2(i,22)*16.0-rr(a))
-			var tree := inst(palm,null)
-			tree.position = shore; tree.rotation.y = hash2(i,23)*TAU; tree.visibility_range_end = 600.0
+			var at := road_point(a,r2(a)+52.0+hash2(i,22)*16.0-rr(a))
+			shore[int(hash2(i,24)*2.0)%2].append([Transform3D(Basis(Vector3.UP,hash2(i,23)*TAU),at),Color.WHITE])
 	sign_at(road_point(SEA_A-0.33,r2(SEA_A-0.33)-7.0-rr(SEA_A-0.33))+Vector3.UP*3.0,"Pantai Senja")
+	var unit := ball(1.0,2.0)
+	batch(unit,tinted,cliffs,"",0,500.0)
+	batch(unit,tinted,crowns,"",0,400.0)
+	for v in 2: batch(call("palm",v),tree_mat(),shore[v],"",0,600.0)
 	build_sea()
 
 func build_sea() -> void:
@@ -238,7 +278,7 @@ func build_sea() -> void:
 				st.set_uv(Vector2(out,a*920.0))
 				st.add_vertex(Vector3(cos(a)*(r2(a)+out),SEA_Y,sin(a)*(r2(a)+out)))
 	var sh := Shader.new()
-	sh.code = "shader_type spatial; render_mode cull_disabled; void fragment(){ float d = UV.x; vec3 c = mix(vec3(0.12,0.62,0.6),vec3(0.015,0.17,0.36),smoothstep(75.0,300.0,d)); float wave = sin(d*0.16+TIME*1.6+sin(UV.y*0.05)*2.0+sin(UV.y*0.13)); float foam = smoothstep(0.93,1.0,wave)*(1.0-smoothstep(100.0,210.0,d)); ALBEDO = mix(c,vec3(0.95),foam); ROUGHNESS = 0.2; METALLIC = 0.15; }"
+	sh.code = "shader_type spatial; render_mode cull_disabled; void fragment(){ float d = UV.x; vec3 c = mix(vec3(0.12,0.62,0.6),vec3(0.015,0.17,0.36),smoothstep(75.0,300.0,d)); float wave = sin(d*0.16+TIME*1.6+sin(UV.y*0.05)*2.0+sin(UV.y*0.13)); float foam = smoothstep(0.93,1.0,wave)*(1.0-smoothstep(100.0,210.0,d)); ALBEDO = mix(c,vec3(0.95),foam); vec2 n = vec2(sin(d*0.9+TIME*2.1)+sin(UV.y*0.7-TIME*1.3), sin(UV.y*1.1+TIME*1.7)+sin(d*0.37-TIME))*0.05; NORMAL = normalize(NORMAL+(VIEW_MATRIX*vec4(n.x,0.0,n.y,0.0)).xyz); ROUGHNESS = 0.16; METALLIC = 0.15; }"
 	var m := ShaderMaterial.new(); m.shader = sh
 	inst(st.commit(),m)
 
@@ -266,17 +306,7 @@ func build_villages(boxes: Array, lamps: Array) -> void:
 		var town := half == 4
 		fountain(road_point(mid,r2(mid)+14.0-rr(mid)))
 		sign_at(road_point(mid-0.05,r2(mid)-7.0-rr(mid))+Vector3.UP*3.0,"Kota" if town else "Desa")
-		for k in 30 if town else 14:
-			n += 1
-			var a := mid+(hash2(n,1)-0.5)*half*18.0/r2(mid)
-			var p := road_point(a,r2(a)+(7.0 if n%2 == 0 else -7.0)-rr(a))
-			var shirt: String = ["c94f4f","4f6fa8","d9a53f","5a8a5a","e8e2d0"][n%5]
-			for x in [-0.11,0.11]:
-				part(people,p,a,Vector3(x,0.4,0),Vector3(0.16,0.8,0.18),"33333a")
-				part(people,p,a,Vector3(x*2.8,1.08,0),Vector3(0.11,0.6,0.14),shirt)
-			part(people,p,a,Vector3(0,1.8,-0.02),Vector3(0.31,0.1,0.31),"241a14")
-			part(people,p,a,Vector3(0,1.1,0),Vector3(0.45,0.65,0.28),shirt)
-			part(people,p,a,Vector3(0,1.62,0),Vector3(0.28,0.3,0.28),"c99a76")
+		n += 30 if town else 14  # warga ada di warga.gd; n dijaga supaya tinggi ruko tetap
 		if town:  # deretan ruko bertingkat di belakang rumah
 			for k in range(-4,5):
 				var a := mid+k*10.0/r2(mid)
@@ -285,6 +315,8 @@ func build_villages(boxes: Array, lamps: Array) -> void:
 				var p := road_point(a,off)
 				var high := 6.0+hash2(k,half+n)*5.0
 				ruko(boxes,lamps,p,-a,high,posmod(k,4))
+				round_blocks.append([Vector2(p.x,p.z),3.6])
+				part(boxes,p,-a,Vector3(-4.6,0.06,0),Vector3(2.2,0.16,9.8),"a49c8d")
 		# air mancur di tengah jalan antar desa
 		var between := mid+0.3
 		fountain(road_point(between,r2(between)+13.0-rr(between)))
@@ -297,6 +329,7 @@ func build_extras(boxes: Array, lamps: Array, small: Array) -> void:
 		var a := i*TAU/96.0
 		var p := road_point(a,r2(a)+6.4-rr(a))
 		part(boxes,p,-a,Vector3(0,2.1,0),Vector3(0.14,4.2,0.14),"3d3a36")
+		round_blocks.append([Vector2(p.x,p.z),0.35])
 		part(boxes,p,-a,Vector3(-0.5,4.15,0),Vector3(1.1,0.1,0.1),"3d3a36")
 		part(lamps,p,-a,Vector3(-1.0,4.0,0),Vector3(0.35,0.2,0.3),"ffd27a")
 	for v in VILLAGES:
@@ -323,19 +356,20 @@ func build_extras(boxes: Array, lamps: Array, small: Array) -> void:
 						part(small,p,-a,Vector3(x*1.1,0.4,z*1.1),Vector3(0.22,0.5,0.22),"b7c24a" if j == 1 else "6f9a3c")
 
 func fountain(at: Vector3) -> void:
-	var stone := mat(Color("b8b0a0"))
+	var shape := []
 	for d in [[4.0,0.7,0.35],[0.5,2.4,1.2],[1.4,0.3,2.3]]:  # radius, tinggi, posisi y
-		var o := inst(cylinder(d[0],d[0],d[1],12),stone)
-		o.position = at+Vector3.UP*d[2]; o.visibility_range_end = 250.0
-	var pool := inst(cylinder(3.6,3.6,0.1,12),mat(Color("4fa8c8")))
-	pool.position = at+Vector3.UP*0.72; pool.visibility_range_end = 250.0
+		shape.append([cylinder(d[0],d[0],d[1],12),Vector3.UP*d[2],"b8b0a0"])
+	shape.append([cylinder(3.6,3.6,0.1,12),Vector3.UP*0.72,"4fa8c8"])  # air kolam
+	var base := inst(call("compose",shape),null); base.position = at; base.visibility_range_end = 250.0
 	var jet := CPUParticles3D.new()
 	var drop := BoxMesh.new(); drop.size = Vector3.ONE*0.12; drop.material = mat(Color("d8f2ff"))
 	jet.mesh = drop; jet.amount = 60; jet.lifetime = 1.1
 	jet.direction = Vector3.UP; jet.spread = 18.0
 	jet.initial_velocity_min = 4.0; jet.initial_velocity_max = 5.5
 	jet.position = at+Vector3.UP*2.5; jet.visibility_range_end = 150.0
-	add_child(jet)
+	jet.visible = false; add_child(jet); jets.append(jet)
+
+var jets: Array = []
 
 func build_bridge(boxes: Array) -> void:
 	var step := 3.0/rr(RIVER_A)
@@ -390,8 +424,8 @@ func rain_sound() -> void:
 func scenery_start() -> void:
 	await build_roadside()
 	rain_sound_start()
-	headlight.spot_range = 35; headlight.spot_angle = 32; headlight.light_color = Color("fff1cf")
-	headlight.position = Vector3(0,1.0,0.8); headlight.rotation = Vector3(-0.08,PI,0); bike.add_child(headlight)
+	headlight.spot_range = 45; headlight.spot_angle = 34; headlight.light_color = Color("fff1cf")
+	headlight.position = Vector3(0,1.0,0.8); headlight.rotation = Vector3(-0.14,PI,0); bike.add_child(headlight)
 	var drop := BoxMesh.new(); drop.size = Vector3(0.012,0.5,0.012)
 	var dm := StandardMaterial3D.new(); dm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	dm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA; dm.albedo_color = Color(0.75,0.82,0.9,0.45)
@@ -420,36 +454,71 @@ func scenery(dt: float) -> void:
 	# suara dan posisi hujan tiap frame
 	if rain_audio: rain_sound()
 	rain.position = cam.position+Vector3.UP*7
-	# mengubah langit memicu hitung ulang pantulan: cukup 1x per detik
-	sky_t += dt
-	if sky_t < 1.0: return
-	sky_t = 0.0
-	var i := int(day_t/DAY_STEP)
+	for jet in jets:  # partikel CPU berhenti dihitung saat disembunyikan
+		jet.visible = jet.position.distance_squared_to(cam.position) < 160.0*160.0
+	cover = move_toward(cover,[0.0,0.6,1.0,0.55][weather],dt*0.14)
+	rain_mix = move_toward(rain_mix,float(weather == 2),dt*0.18)
+	fog_mix = move_toward(fog_mix,float(weather == 3),dt*0.12)
+	apply_light(dt)
+
+# istirahat atau jam dari tuan rumah melompat: cahaya menyusul beberapa detik, bukan langsung ganti
+func follow_clock(dt: float) -> float:
+	var total := DAY_STEP*TIMES.size()
+	var gap := fposmod(day_t-light_t+total*0.5,total)-total*0.5
+	var step := dt*DAY_STEP/4.0
+	light_t = fposmod(light_t+clampf(gap,-step,step),total) if absf(gap) > step else day_t
+	return absf(gap)
+
+func apply_light(dt: float) -> void:
+	var lag := follow_clock(dt)
+	var i := int(light_t/DAY_STEP)%TIMES.size()
 	var a: Array = TIMES[i]; var b: Array = TIMES[(i+1)%TIMES.size()]
 	# tahan dulu suasananya, lalu berubah pelan di 40% terakhir
-	var w := smoothstep(0.6,1.0,fmod(day_t,DAY_STEP)/DAY_STEP)
-	var grey := 0.0 if weather == 0 else 0.35 if weather == 1 else 0.6
-	sun.rotation_degrees = Vector3(lerpf(a[0],b[0],w),lerpf(a[1],b[1],w),0)
-	sun.light_color = Color(a[2]).lerp(Color(b[2]),w)
-	sun.light_energy = lerpf(a[3],b[3],w)*(1.0-grey*0.6)
+	var w := smoothstep(0.6,1.0,fmod(light_t,DAY_STEP)/DAY_STEP)
+	var grey := cover*0.65
+	sun.rotation_degrees = Vector3(lerpf(a[0],b[0],w),lerp_angle(deg_to_rad(a[1]),deg_to_rad(b[1]),w)*180.0/PI,0)
+	sun.light_color = Color(a[2]).lerp(Color(b[2]),w).lerp(Color("cfd8e4"),cover*0.6)
+	sun.light_energy = lerpf(a[3],b[3],w)*(1.0-cover*0.6)
+	sun.shadow_opacity = lerpf(a[9],b[9],w)*(1.0-cover*0.7)
+	# kabut: kabut pagi di danau, hutan, dan lembah, ditambah cuaca
+	var mist := 0.0
+	var morning := 1.0-w if i == 0 else w if i == TIMES.size()-1 else 0.0
+	if morning > 0.0:
+		var p := Vector2(cam.position.x,cam.position.z)
+		for spot in [[LAKE,260.0],[ZONES[2][1],120.0],[ZONES[0][1],160.0]]:
+			mist = maxf(mist,1.0-smoothstep(spot[1]*0.5,spot[1],p.distance_to(spot[0])))
+	fog_ctl.density(lerpf(a[6],b[6],w),mist*morning,cover,rain_mix,fog_mix,fog_extra)
+	env.ambient_light_energy = lerpf(a[7],b[7],w)
+	var night := lerpf(a[8],b[8],w)
+	var lamps := maxf(night,maxf(rain_mix*0.35,fog_mix*0.5))
+	lamp_mat.emission_energy_multiplier = night*2.0+(lamps-night)
+	headlight.light_energy = lamps*7.0; headlight.visible = lamps > 0.05
+	var glow := lerpf(a[10],b[10],w)*(1.0-cover*0.4)
+	tree_mat().set_shader_parameter("glow",glow)
+	grass_mat.set_shader_parameter("glow",glow*0.7)
+	rain.emitting = rain_mix > 0.25
+	road_mat.roughness = lerpf(0.95,0.22,rain_mix); road_mat.metallic = 0.3*rain_mix
+	road_mat.albedo_color = Color.WHITE.lerp(Color(0.65,0.65,0.7),rain_mix)
+	ground_mat.albedo_color = Color.WHITE.lerp(Color(0.72,0.74,0.76),rain_mix)
+	fireflies.emitting = night > 0.6 and weather != 2
+	# mengubah langit memicu hitung ulang pantulan: jangan tiap frame
+	sky_t += dt
+	var blending := not is_equal_approx(cover,[0.0,0.6,1.0,0.55][weather]) or not is_equal_approx(fog_mix,float(weather == 3)) or not is_equal_approx(rain_mix,float(weather == 2))
+	var every := 0.1 if lag > 0.5 else 0.25 if blending else 1.0
+	if sky_t < every and not sky_now.is_empty():
+		fog_ctl.tint(sky_now[1])
+		return
+	sky_t = 0.0
 	var top := Color(a[4]).lerp(Color(b[4]),w); var horizon := Color(a[5]).lerp(Color(b[5]),w)
 	var cloud := horizon.v*0.75
-	var mist := Color(cloud,cloud,cloud*1.06)
-	top = top.lerp(mist,grey); horizon = horizon.lerp(mist,grey)
+	var overcast := Color(cloud,cloud,cloud*1.06)
+	top = top.lerp(overcast,grey); horizon = horizon.lerp(overcast,maxf(grey,fog_mix*0.6))
+	sky_now = [top,horizon]
 	sky.sky_top_color = top; sky.sky_horizon_color = horizon
-	sky.ground_horizon_color = horizon; env.fog_light_color = horizon
-	env.fog_density = lerpf(a[6],b[6],w)+(0.0 if weather == 0 else 0.004)+fog_extra
-	env.ambient_light_energy = lerpf(a[7],b[7],w)
-	var night := clampf((0.55-lerpf(a[3],b[3],w))/0.3,0.0,1.0)
-	lamp_mat.emission_energy_multiplier = night*2.0
-	headlight.light_energy = night*4.0; headlight.visible = night > 0.05
-	rain.emitting = weather == 2
-	road_mat.roughness = 0.22 if wet else 0.95
-	road_mat.metallic = 0.3 if wet else 0.0
-	road_mat.albedo_color = Color(0.65,0.65,0.7) if wet else Color.WHITE
+	sky.ground_horizon_color = horizon; fog_ctl.tint(horizon)
+	sky.sky_cover_modulate = Color.WHITE.lerp(horizon,0.45)*maxf(horizon.v,0.12)*(1.0-fog_mix*0.7)*(1.0-cover*0.3)
 	water_mat.set_shader_parameter("sky_color",horizon)
 	for r in get_tree().get_nodes_in_group("river"): r.material_override.set_shader_parameter("sky_color",horizon)
-	fireflies.emitting = night > 0.4 and weather != 2
 
 var boats: Array = []
 
@@ -465,27 +534,19 @@ func rock_mesh() -> ArrayMesh:  # batu bersudut
 
 func build_detail(plain: Material) -> void:
 	var box := BoxMesh.new()
-	var flowers := []; var reeds := []; var wood := []; var pads := []
+	var flowers := []; var reeds := []; var pads := []
 	for i in 1400:  # bunga liar di tepi jalan
 		var a := hash2(i,31)*TAU
 		var p := road_point(a,(6.6+hash2(i,32)*5.0)*(1.0 if i%2 == 0 else -1.0))
-		if reserved(p.x,p.z,1.0) or depth_at(p.x,p.z) > -0.3: continue
+		if reserved(p.x,p.z,1.0) or depth_at(p.x,p.z) > -0.3 or road_dist(p.x,p.z) < 6.2: continue
 		part(flowers,p,a,Vector3(0,0.15,0),Vector3(0.03,0.3,0.03),"4f7a2c")
 		part(flowers,p,a,Vector3(0,0.33,0),Vector3(0.14,0.08,0.14),["f4e04d","f08a9b","ffffff","e8622c"][i%4])
 	for i in 900:  # alang-alang dan teratai di danau
-		var q := lake_point(hash2(i,41)*TAU,48.0+hash2(i,42)*8.0)
+		var q := lake_point(hash2(i,41)*TAU,38.0+hash2(i,42)*28.0)
 		var y := ground(q.x,q.y)
 		if y < -1.4 and i%5 == 0: part(pads,Vector3(q.x,-1.9,q.y),i,Vector3.ZERO,Vector3(0.6,0.03,0.6),"4f8a3a")
 		elif y > -2.5 and y < -1.2: part(reeds,Vector3(q.x,y,q.y),i,Vector3(0,0.7,0),Vector3(0.07,1.4+hash2(i,43),0.07),"7d8f3c")
-	for k in 14:  # dermaga
-		var q := lake_point(0.9,54.0-k*1.6)
-		var d := (lake_point(0.9,54.0)-LAKE).normalized()
-		var h := atan2(d.x,d.y)
-		var at := Vector3(q.x,-1.6,q.y)
-		part(wood,at,h,Vector3.ZERO,Vector3(2.0,0.12,3.0),"8a6038" if k%2 == 0 else "7a5230")
-		if k%3 == 0:
-			for x in [-0.9,0.9]: part(wood,at,h,Vector3(x,-0.6,0),Vector3(0.18,1.8,0.18),"4a3320")
-	batch(box,plain,fine,"clutter"); batch(box,plain,flowers,"clutter"); batch(box,plain,reeds,"clutter"); batch(box,plain,pads,"clutter"); batch(box,plain,wood)
+	batch(box,plain,fine+flowers+reeds+pads,"clutter")  # mesh dan material sama: 1 draw call per petak
 	var hull := BoxMesh.new(); hull.size = Vector3(1.2,0.35,3.4)
 	var bow := PrismMesh.new(); bow.size = Vector3(1.2,0.9,0.35)
 	var rim := BoxMesh.new(); rim.size = Vector3(0.12,0.16,3.4)
@@ -540,6 +601,9 @@ func house_detail(lamps: Array, p: Vector3, h: float, front: float, warung: bool
 			q.call(Vector3(front*2.9,0.35,z),Vector3(0.3,0.34,0.3),"b5603a")
 			q.call(Vector3(front*2.9,0.68,z),Vector3(0.45,0.38,0.45),"4f8a3a")
 		return
+	for z in [3.3,4.4]: q.call(Vector3(front*1.0,0.32,z),Vector3(0.16,0.6,0.6),"222222")  # motor parkir
+	q.call(Vector3(front*1.0,0.62,3.85),Vector3(0.34,0.34,1.3),["c8382e","2f5c8a","333333"][i%3])
+	q.call(Vector3(front*1.0,0.95,3.25),Vector3(0.7,0.08,0.08),"333333")
 	q.call(Vector3(front*2.95,0.62,-1.2),Vector3(0.45,0.9,2.1),"8a6038")  # meja warung
 	for k in 6: q.call(Vector3(front*2.95,1.24,-2.0+k*0.32),Vector3(0.2,0.32,0.2),["d9433a","f0b429","5aa05a"][(i+k)%3])
 	for k in 10: q.call(Vector3(front*3.35,2.22,-2.34+k*0.52),Vector3(0.55,0.06,0.5),"c8382e" if k%2 == 0 else "f4ead6")  # tenda belang
@@ -599,12 +663,13 @@ func build_destinations(plain: Material) -> void:
 		var zone: Array = ZONES[n]
 		var c: Vector2 = zone[1]
 		var c3 := Vector3(c.x+9.0,hgt(c.x+9.0,c.y),c.y)
-		for x in [-2.0,2.0]:  # gazebo
+		for x in ([-2.0,2.0] if n == 0 or n == 2 else []):  # gazebo
 			for z in [-2.0,2.0]: part(wood,c3,0.0,Vector3(x,1.3,z),Vector3(0.22,2.8,0.22),"6b4a2f")
-		part(wood,c3,0.0,Vector3(0,0.15,0),Vector3(4.6,0.3,4.6),"8a6038")
-		part(wood,c3,0.0,Vector3(0,2.8,0),Vector3(5.4,0.25,5.4),"8a3f2c")
-		part(wood,c3,0.0,Vector3(0,3.15,0),Vector3(3.2,0.45,3.2),"7a3426")
-		part(lamps,c3,0.0,Vector3(0,2.5,0),Vector3(0.3,0.35,0.3),"ffc066")
+		if n == 0 or n == 2:
+			part(wood,c3,0.0,Vector3(0,0.15,0),Vector3(4.6,0.3,4.6),"8a6038")
+			part(wood,c3,0.0,Vector3(0,2.8,0),Vector3(5.4,0.25,5.4),"8a3f2c")
+			part(wood,c3,0.0,Vector3(0,3.15,0),Vector3(3.2,0.45,3.2),"7a3426")
+			part(lamps,c3,0.0,Vector3(0,2.5,0),Vector3(0.3,0.35,0.3),"ffc066")
 		big_sign(c3+Vector3.UP*4.6,zone[0])
 		var line: PackedVector2Array = branches[n]
 		var s := line[3]

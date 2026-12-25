@@ -95,6 +95,12 @@ func _input(e: InputEvent) -> void:
 	elif not e.pressed and e.index == talk_finger:
 		talk_finger = -1; voice.set_talking(false)
 
+# tombol bicara selalu di atas stik, ikut ukuran dan sisi stik
+func place_talk(k: float, mirrored: bool) -> void:
+	talk_btn.anchor_left = 1.0 if mirrored else 0.0; talk_btn.anchor_right = talk_btn.anchor_left
+	talk_btn.offset_left = -158.0 if mirrored else 22.0; talk_btn.offset_right = talk_btn.offset_left+136.0
+	talk_btn.offset_top = -150.0*k-68.0; talk_btn.offset_bottom = -150.0*k-20.0
+
 func _process(_dt: float) -> void:
 	status.self_modulate.a = 0.0 if status.text == "Solo" else 1.0
 	talk_btn.visible = convoy.me != "" and bar.visible

@@ -1,0 +1,29 @@
+name: Bench
+on: [workflow_dispatch]
+jobs:
+  bench:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y xvfb libgl1-mesa-dri libpipewire-0.3-0
+      - name: Ukur draw call dan ambil potret
+        shell: bash
+        run: |
+          curl -sSLf -o /tmp/g.zip https://github.com/godotengine/godot/releases/download/4.5-stable/Godot_v4.5-stable_linux.x86_64.zip
+          unzip -q /tmp/g.zip -d /tmp
+          G=/tmp/Godot_v4.5-stable_linux.x86_64
+          $G --headless --import >/dev/null 2>&1 || true
+          X="xvfb-run -a -s '-screen 0 844x390x24'"
+          eval "$X $G --rendering-driver opengl3 --resolution 844x390 -s tools/bench.gd" 2>&1 | tee bench.txt
+          mkdir -p potret
+          eval "$X $G --rendering-driver opengl3 --resolution 844x390 -s tools/ss_h.gd -- $PWD/potret"
+          eval "$X $G --rendering-driver opengl3 --resolution 844x390 -s tools/ss_cuaca.gd -- $PWD/potret"
+          grep '^|' bench.txt >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bench
+          path: |
+            bench.txt
+            potret

@@ -1,4 +1,4 @@
-extends "res://scripts/scenery.gd"
+extends "res://scripts/story.gd"
 
 # Menu sosial: foto, camping, convoy, radio, jurnal, destinasi tersembunyi.
 const Ui := preload("res://scripts/ui/ui.gd")
@@ -146,6 +146,7 @@ func on_event(data: String) -> void:
 	var v := int(e["v"])
 	match e.get("k"):
 		"radio": set_station(clampi(v,0,STATIONS.size()-1))
+		"clock", "wx": remote_event(e["k"],v)
 		"time":
 			day_t = DAY_STEP*posmod(v,TIMES.size())
 
@@ -162,7 +163,7 @@ func rest() -> void:
 	day_t = DAY_STEP*next
 	journal["rests"] = int(journal["rests"])+1; save_journal()
 	send_event({"k":"time","v":next})
-	toast("Istirahat sebentar...")
+	toast("Istirahat sebentar... sekarang "+HOUR_NAMES[next])
 
 func set_photo(on: bool) -> void:
 	if on == photo: return
@@ -214,15 +215,20 @@ func play_radio() -> void:
 			v = sin(radio_phase*TAU)*0.25*exp(-3.0*fmod(t,tempo)/tempo)
 		radio.push_frame(Vector2(v,v))
 
+var spot_sites: Array = []
+
 func social(dt: float) -> void:
 	var at := here()
 	if not foot: journal["km"] = float(journal["km"])+vel.length()*dt/1000.0
 	save_t += dt
 	if save_t > 15: save_t = 0; save_journal()
 	rest_btn.visible = not photo and not in_menu and foot and ppos.distance_to(camp) < 7
+	fire.visible = cam.position.distance_to(camp) < 80.0
 	fire.light_energy = 2.0+sin(Time.get_ticks_msec()*0.013)*0.3+randf()*0.2
-	for s in sites():
-		if s["kind"] != "spot" or s["i"] in journal["spots"].map(func(x): return int(x)): continue
+	# hanya beberapa tempat istirahat; jangan menyisir ratusan situs tiap frame
+	if spot_sites.is_empty(): spot_sites = sites().filter(func(x): return x["kind"] == "spot")
+	for s in spot_sites:
+		if s["i"] in journal["spots"].map(func(x): return int(x)): continue
 		if Vector2(at.x,at.z).distance_to(s["p"]) < 8:
 			journal["spots"].append(s["i"]); save_journal()
 			toast("Tempat ditemukan: "+SPOT_NAMES[s["i"]])

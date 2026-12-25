@@ -22,7 +22,8 @@ func _ready() -> void:
 func _process(_dt: float) -> void:
 	var on: bool = game.cam_mode == 1 and not game.foot and not game.in_menu
 	var low: bool = game.level == 0
-	turn = (turn+1)%(4 if low else 2)
+	var every: int = [4,4,2,2][game.level]  # 2 = tiap frame ada satu render tambahan
+	turn = (turn+1)%every
 	var kmh: float = 0.0 if game.foot else game.vel.length()*3.6
 	needle.rotation.z = deg_to_rad(225.0-clampf(kmh,0,160)/160.0*270.0)
 	var t := Time.get_time_dict_from_system()
@@ -32,6 +33,8 @@ func _process(_dt: float) -> void:
 		var px := 160 if low else 256
 		if views[i].size.x != px: views[i].size = Vector2i(px,px)
 		var c: Camera3D = cams[i][0]
+		views[i].msaa_3d = Viewport.MSAA_2X if game.level >= 2 else Viewport.MSAA_DISABLED
+		c.far = 150.0 if low else 250.0
 		c.global_position = cams[i][1].global_position
 		c.global_basis = game.body.global_basis*Basis(Vector3.UP,-0.2*cams[i][2])
 

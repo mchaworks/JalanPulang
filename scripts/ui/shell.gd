@@ -4,6 +4,7 @@ const Ui := preload("res://scripts/ui/ui.gd")
 var game
 var root := Control.new()
 var screen := ""
+var scroll_y := 0; var scroller: ScrollContainer
 
 func _ready() -> void:
 	layer = 8; add_child(root); root.theme = Ui.theme(); root.visible = false
@@ -20,6 +21,7 @@ func button(parent: Node, t: String, f: Callable, main := false, width := 0) -> 
 
 func open(page: String) -> void:
 	var same := screen == page  # ganti setelan tidak perlu animasi ulang
+	scroll_y = scroller.scroll_vertical if same and is_instance_valid(scroller) else 0
 	screen = page
 	for c in root.get_children():
 		root.remove_child(c); c.queue_free()
@@ -69,7 +71,14 @@ func build_page(page: String, animate: bool) -> void:
 	button(head,"‹ Kembali",back,false,110)
 	Ui.title(label(head,{"settings":"Pengaturan","help":"Cara main","journal":"Jurnal"}[page]),24)
 	match page:
-		"settings": build_settings(col)
+		"settings":
+			scroller = ScrollContainer.new(); col.add_child(scroller)
+			scroller.size_flags_vertical = Control.SIZE_EXPAND_FILL
+			scroller.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+			var list := VBoxContainer.new(); scroller.add_child(list)
+			list.size_flags_horizontal = Control.SIZE_EXPAND_FILL; list.add_theme_constant_override("separation",6)
+			build_settings(list)
+			scroller.set_deferred("scroll_vertical",scroll_y)
 		"help":
 			for item in [["Bergerak","Stik kiri. Geser layar untuk melihat sekeliling."],["Motor","Dekati motor lalu ketuk Naik. Panggil memanggil motor."],["Berkendara","Gas, Rem, Drift, dan Angkat ada di kanan."],["Riding bareng","Buat room, bagikan kodenya, tahan Bicara untuk ngobrol."],["Camping","Di tepi danau, ketuk Istirahat di sini."]]:
 				label(col,item[0],15).modulate = Color("e8b04a")
@@ -91,6 +100,13 @@ func toggle_row(col: Node, t: String, value: bool, set_value: Callable) -> void:
 	b.custom_minimum_size.y = 32
 	b.pressed.connect(flip.bind(set_value,not value))
 
+func slider_row(col: Node, t: String, lo: float, hi: float, step: float, value: float, set_value: Callable) -> void:
+	var s := HSlider.new(); s.min_value = lo; s.max_value = hi; s.step = step; s.value = value
+	s.custom_minimum_size = Vector2(200,32)
+	s.value_changed.connect(set_value)
+	s.drag_ended.connect(func(_c): game.save_settings())
+	row(col,t).add_child(s)
+
 func ride() -> void:
 	game.enter_game(); Ui.appear(game.room_ui.panel)
 
@@ -102,8 +118,8 @@ func flip(set_value: Callable, to: bool) -> void:
 
 func build_settings(col: Node) -> void:
 	var g := row(col,"Grafik")
-	for i in 3:
-		button(g,["Rendah","Sedang","Tinggi"][i],set_quality.bind(i),game.level == i,78)
+	for i in 4:
+		button(g,["Rendah","Sedang","Tinggi","Ultra"][i],set_quality.bind(i),game.level == i,66)
 	var slider := HSlider.new(); slider.max_value = 1.0; slider.step = 0.05; slider.value = game.volume
 	slider.custom_minimum_size = Vector2(250,32)
 	slider.value_changed.connect(func(v): game.set_volume(v))
@@ -112,6 +128,15 @@ func build_settings(col: Node) -> void:
 	toggle_row(col,"Suara teman",not game.voice.deaf,func(v): game.voice.deaf = not v)
 	toggle_row(col,"Mic otomatis",game.voice.vad,func(v): game.set_mic(v))
 	toggle_row(col,"Bantuan setir",game.assist,func(v): game.assist = v)
+	label(col,"Kamera",15).modulate = Color("e8b04a")
+	slider_row(col,"Jarak kamera",3.2,7.0,0.2,game.cam_dist,func(v): game.cam_dist = v)
+	slider_row(col,"Sudut pandang",60,85,1,game.fov_base,func(v): game.fov_base = v)
+	slider_row(col,"Getar kamera",0.0,1.5,0.1,game.shake_amt,func(v): game.shake_amt = v)
+	label(col,"Kontrol sentuh",15).modulate = Color("e8b04a")
+	slider_row(col,"Kepekaan stik",0.6,1.6,0.1,game.steer_sens,func(v): game.steer_sens = v)
+	slider_row(col,"Ukuran tombol",0.85,1.2,0.05,game.btn_scale,func(v): game.btn_scale = v)
+	slider_row(col,"Ketebalan tombol",0.4,1.0,0.05,game.btn_alpha,func(v): game.btn_alpha = v)
+	toggle_row(col,"Mode kidal (tukar sisi)",game.left_handed,func(v): game.left_handed = v)
 	toggle_row(col,"Redupkan HUD otomatis",game.hud_fade,func(v): game.hud_fade = v)
 	toggle_row(col,"Statistik performa",game.stats.visible,func(v): game.stats.visible = v)
 

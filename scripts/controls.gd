@@ -1,4 +1,7 @@
-extends "res://scripts/world.gd"
+extends "res://scripts/flora.gd"
+
+const RoadGuide := preload("res://scripts/drive/road_guide.gd")
+var road_guide := RoadGuide.new()
 
 func act() -> void:
 	look = Vector2.ZERO
@@ -15,39 +18,53 @@ func spawn() -> void:
 func drive(dt: float) -> void:
 	var fwd := Vector2(sin(yaw),cos(yaw)); var side := Vector2(fwd.y,-fwd.x)
 	var vf := vel.dot(fwd); var vs := vel.dot(side); var sp := absf(vf)
-	var d := road_dist(pos.x,pos.z); var off := d > 6
-	var mu := (0.55 if off else 0.95)*(0.7 if wet else 1.0)
+	# pinggir aspal ke tanah berubah bertahap, tidak mendadak
+	var off_k := smoothstep(5.2,6.8,road_dist(pos.x,pos.z)); var off := off_k > 0.5
+	var old_road := noise(pos.x/60.0,pos.z/60.0) > 0.6
+	var mu := lerpf(0.88 if old_road else 0.95,0.55,off_k)*(0.7 if wet else 1.0)
 	var on := not foot and not fallen
 	var kx: float = hud.stick.x if on else 0.0
+	kx = signf(kx)*maxf(0.0,absf(kx)-0.08)/0.92  # zona mati jempol
 	var gas: bool = on and hud.held("gas"); var brk: bool = on and hud.held("rem"); var rear: bool = on and hud.held("blk")
 	var inp := -(0.45*kx+0.55*kx*kx*kx)
-	if on and assist and absf(kx) < 0.12 and absf(Vector2(pos.x,pos.z).length()-rr(atan2(pos.z,pos.x))) < 14 and sp > 3:
-		var a := atan2(pos.z,pos.x)
-		var dir := signf(fwd.y*cos(a)-fwd.x*sin(a))
-		var q := a+dir*(8+sp*0.7)/rr(a)
-		var e := wrapf(atan2(cos(q)*rr(q)-pos.x,sin(q)*rr(q)-pos.z)-yaw,-PI,PI)
-		inp = clampf(e*4,-1,1)
-		if sp > 27 and absf(e) > 0.06: vf -= 8*dt
-	steer += (inp-steer)*minf(1,dt*4)
+	if on and assist and absf(kx) < 0.12 and sp > 3 and vf > 0:
+		if road_guide.paths.is_empty(): road_guide.build(road_net())
+		var goal: Vector2 = road_guide.target(Vector2(pos.x,pos.z),fwd,8+sp*0.7)
+		if goal != Vector2.INF:
+			var e := wrapf(atan2(goal.x-pos.x,goal.y-pos.z)-yaw,-PI,PI)
+			inp = clampf(e*4,-1,1)
+			if sp > 27 and absf(e) > 0.06: vf -= 8*dt
+	# setir lebih kalem saat ngebut, kembali ke tengah lebih cepat
+	var rate := lerpf(5.5,3.0,clampf(sp/30.0,0.0,1.0))
+	if absf(inp) < absf(steer): rate *= 1.5
+	steer += (inp-steer)*minf(1,dt*rate)
+	# gas dan rem masuk bertahap, bukan hidup-mati
+	throttle = move_toward(throttle,1.0 if gas else 0.0,dt*(3.5 if gas else 8.0))
+	brake_in = move_toward(brake_in,1.0 if brk else 0.0,dt*(5.0 if brk else 10.0))
+	var vf_before := vf
 	var ratio: float = [0,2.6,1.9,1.5,1.22,1.05,0.92][gear]
 	rpm += ((4500.0 if gas and sp < 6 else maxf(1200,sp*ratio*190))-rpm)*minf(1,dt*12); shift -= dt
 	if shift <= 0:
 		if rpm > 8200 and gear < 6: gear += 1; shift = 0.3
 		elif rpm < 3200 and gear > 1: gear -= 1; shift = 0.2
 	var force := 0.0
-	if gas and shift <= 0.12 and rpm < 9800: force = minf(mu*2550,850*ratio*(0.55+0.45*sin(minf(1,rpm/9000)*2.4)))
+	if gas and shift <= 0.12 and rpm < 9800: force = throttle*minf(mu*2550,850*ratio*(0.55+0.45*sin(minf(1,rpm/9000)*2.4)))
 	var slope := (ground(pos.x+fwd.x,pos.z+fwd.y)-ground(pos.x-fwd.x,pos.z-fwd.y))/2
-	vf += (force/260-0.0014*vf*sp-signf(vf)*9.81*(0.06 if off else 0.015)-9.81*slope/sqrt(1+slope*slope))*dt
-	var braking := (mu*9.81*(0.45 if off else 0.8) if brk and vf > 0.5 else 0.0)+(mu*3.9 if rear else 0.0)
+	vf += (force/260-0.0014*vf*sp-signf(vf)*9.81*lerpf(0.015,0.06,off_k)-9.81*slope/sqrt(1+slope*slope))*dt
+	if not gas and sp > 2: vf = move_toward(vf,0,0.25*ratio*dt)  # engine brake, lebih terasa di gigi rendah
+	var braking := (brake_in*mu*9.81*(0.45 if off else 0.8) if brk and vf > 0.5 else 0.0)+(mu*3.9 if rear else 0.0)
 	if braking > 0: vf = move_toward(vf,0,braking*dt)
 	if brk and vf <= 0.5: vf = move_toward(vf,-3,4*dt)
 	if not gas and absf(vf) < 0.3: vf = 0
 	var slide := rear and sp > 6
 	if slide: yaw += steer*dt*1.3; vs += steer*sp*dt*0.5
 	vs = move_toward(vs,0,mu*9.81*(0.35 if slide else 1.0)*dt)
-	var want := 1.35 if fallen else steer*minf(atan(mu),0.65)*smoothstep(1.0,12.0,sp)
-	lean += (want-lean)*minf(1,dt*3.5)
-	var low := vf*tan(steer*0.5)/1.4; var high := 9.81*tan(lean)/maxf(sp,4)*signf(vf)
+	# grip ban terbagi: makin keras mengerem, makin sedikit yang tersisa untuk menikung
+	var used := clampf(braking/(mu*9.81),0.0,1.0)
+	var want := 1.35 if fallen else steer*minf(atan(mu),0.65)*sqrt(1.0-0.5*used*used)*smoothstep(1.0,12.0,sp)
+	lean += (want-lean)*minf(1,dt*lerpf(4.2,3.0,clampf(sp/30.0,0.0,1.0)))  # lincah saat pelan, mantap saat ngebut
+	var low := vf*tan(steer*lerpf(0.62,0.5,smoothstep(2.0,8.0,sp)))/1.4  # putar balik lebih gampang
+	var high := 9.81*tan(lean)/maxf(sp,4)*signf(vf)
 	if on: yaw += lerpf(low,high,smoothstep(3.0,10.0,sp))*dt
 	var up: bool = gas and hud.held("angkat") and sp > 1 and sp < 28
 	var stop := brk and sp > 14 and not off and not wet
@@ -55,21 +72,68 @@ func drive(dt: float) -> void:
 	pit = maxf(-0.45,pit+pw*dt)
 	if not up and not stop and absf(pit) < 0.03 and absf(pw) < 0.6: pit = 0; pw = 0
 	vel = Vector2(sin(yaw),cos(yaw))*vf+Vector2(cos(yaw),-sin(yaw))*vs
-	var n := Vector2(pos.x,pos.z)+vel*dt
-	var cell := Vector2i(floori(n.x/4),floori(n.y/4))
-	var hit := n.length() > 1150 or (depth_at(n.x,n.y) > 1.1 and depth_at(n.x,n.y) > depth_at(pos.x,pos.z)) or (trees.has(cell) and n.distance_to(trees[cell]) < 1.0) or (solid(n) and not solid(Vector2(pos.x,pos.z)))
+	# periksa sepanjang lintasan, supaya tidak menembus tiang saat ngebut di HP yang frame-nya lambat
+	var start := Vector2(pos.x,pos.z); var n := start; var hit := false
+	var parts_n := maxi(1,ceili(vel.length()*dt/0.35))
+	for i in parts_n:
+		var next := start+vel*dt*float(i+1)/parts_n
+		if blocked_at(next,n): hit = true; break
+		n = next
 	if (hit and sp > 18) or pit > 1.15:
 		fallen = true; foot = true; pit = 0; pw = 0; pyaw = yaw
 		ppos = pos+Vector3(sin(yaw),0,cos(yaw))*(-3.0 if hit else 3.0); vel *= 0.2
+	pos.x = n.x; pos.z = n.y  # berhenti di titik aman terakhir
 	if hit: vel *= -0.2
-	else: pos.x = n.x; pos.z = n.y
 	var wet_d := water_level(pos.x,pos.z)-pos.y
 	if wet_d > 0.1: vel *= exp(-dt*(0.6+wet_d*2.0))
-	splash_at(Vector3(pos.x,pos.y+wet_d,pos.z),wet_d > 0.1 and vel.length() > 1.5 and not foot)
+	var rear_wheel := Vector3(pos.x-sin(yaw)*0.7,pos.y+0.15,pos.z-cos(yaw)*0.7)
+	if wet_d > 0.1: splash_at(Vector3(pos.x,pos.y+wet_d,pos.z),vel.length() > 1.5 and not foot)
+	else: splash_at(rear_wheel,wet and not foot and vel.length() > 9.0)  # cipratan ban di aspal basah
+	dust_at(rear_wheel,off and not wet and wet_d <= 0.1 and not foot and vel.length() > 4.0)
 	var g := ground(pos.x,pos.z); var old := pos.y
 	vy -= 9.81*dt; pos.y += vy*dt
 	if pos.y <= g:
+		if vy < -2.0: susp_fv += vy*0.12; susp_rv += vy*0.14  # mendarat
 		vy = clampf((g-old)/dt,-12,12); pos.y = g
+	suspension(dt,(vf-vf_before)/maxf(dt,0.001),off_k,absf(vf))
+
+func blocked_at(n: Vector2, from: Vector2) -> bool:
+	if n.length() > 1150 or (solid(n) and not solid(from)): return true
+	var depth := depth_at(n.x,n.y)
+	if depth > 1.1 and depth > depth_at(from.x,from.y): return true
+	var c := Vector2i(floori(n.x/4),floori(n.y/4))
+	for i in range(-1,2):  # batang di petak sebelah juga dihitung
+		for j in range(-1,2):
+			var key := c+Vector2i(i,j)
+			if trees.has(key) and n.distance_to(trees[key]) < 1.0 and n.distance_to(trees[key]) < from.distance_to(trees[key]): return true
+	return false
+
+var dust: CPUParticles3D
+
+func dust_at(at: Vector3, on: bool) -> void:
+	if dust == null:
+		if not on: return
+		dust = CPUParticles3D.new(); dust.amount = 24; dust.lifetime = 0.7; dust.local_coords = false
+		var puff := BoxMesh.new(); puff.size = Vector3.ONE*0.11; puff.material = mat(Color("b59a74")); dust.mesh = puff
+		dust.direction = Vector3.UP; dust.spread = 60.0; dust.gravity = Vector3(0,-1.5,0)
+		dust.initial_velocity_min = 0.4; dust.initial_velocity_max = 1.4
+		add_child(dust)
+	dust.position = at
+	dust.emitting = on
+
+func road_height(p: Vector2, rough: float, sp: float) -> float:
+	return bump_at(p)+(noise(p.x*0.9,p.y*0.9)-0.5)*0.04*rough*minf(1.0,sp/6.0)
+
+# pegas depan dan belakang terpisah: polisi tidur kena roda depan dulu, rem menekan garpu depan
+func suspension(dt: float, accel: float, off_k: float, sp: float) -> void:
+	var p := Vector2(pos.x,pos.z); var axle := Vector2(sin(yaw),cos(yaw))*0.7
+	var rough := lerpf(0.3 if noise(p.x/60.0,p.y/60.0) > 0.6 else 0.06,1.0,off_k)  # aspal baru, aspal lama, tanah
+	var shift_w := clampf(accel*0.0032,-0.032,0.022)  # perpindahan beban
+	susp_fv += ((road_height(p+axle,rough,sp)+shift_w-susp_f)*170.0-susp_fv*16.0)*dt
+	susp_rv += ((road_height(p-axle,rough,sp)-shift_w-susp_r)*215.0-susp_rv*21.0)*dt
+	susp_f = clampf(susp_f+susp_fv*dt,-0.07,0.09); susp_r = clampf(susp_r+susp_rv*dt,-0.06,0.08)
+	susp = (susp_f+susp_r)*0.5; susp_v = (susp_fv+susp_rv)*0.5
+	dive = atan((susp_r-susp_f)/1.4)
 
 func walk(dt: float) -> void:
 	var m: Vector2 = hud.stick.limit_length(1)

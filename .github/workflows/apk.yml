@@ -14,6 +14,7 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y libpipewire-0.3-0
       - name: Build
         run: |
+          set -o pipefail
           B=https://github.com/godotengine/godot/releases/download/4.5-stable
           curl -sSLf -o /tmp/g.zip $B/Godot_v4.5-stable_linux.x86_64.zip
           curl -sSLf -o /tmp/t.tpz $B/Godot_v4.5-stable_export_templates.tpz
@@ -31,8 +32,13 @@ jobs:
             EXTRA=--install-android-build-template
           fi
           $G --headless --import || true  # editor headless bisa crash saat keluar dengan GDExtension
-          $G --headless $EXTRA --export-debug "${{ matrix.preset }}" $PWD/${{ matrix.file }} 2>&1 | tee log.txt || true
+          $G --headless $EXTRA --export-debug "${{ matrix.preset }}" $PWD/${{ matrix.file }} 2>&1 | tee log.txt || code=$?
+          if [ "${code:-0}" != 0 ]; then
+            # editor dengan GDExtension bisa crash saat keluar; di build biasa itu kegagalan sungguhan
+            if [ "${{ matrix.nama }}" = stabil ]; then exit 1; fi
+            echo "::warning::export livekit keluar dengan kode $code"
+          fi
           if grep -A3 "SCRIPT ERROR" log.txt; then exit 1; fi
-          test -f ${{ matrix.file }}
+          unzip -tq ${{ matrix.file }}  # APK ada dan tidak terpotong
       - uses: actions/upload-artifact@v4
         with: {name: "JalanPulang-${{ matrix.nama }}", path: "${{ matrix.file }}"}

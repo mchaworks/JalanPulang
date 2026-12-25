@@ -32,11 +32,13 @@ func chunk_arrays(h: PackedFloat32Array, x0: float, z0: float, s: int, drop: flo
 			var gi := i*s+1; var gj := j*s+1
 			var x := x0+i*s*7.5; var z := z0+j*s*7.5; var y := h[gi*33+gj]
 			var normal := Vector3(h[(gi-1)*33+gj]-h[(gi+1)*33+gj],15.0,h[gi*33+gj-1]-h[gi*33+gj+1]).normalized()
-			var c := Color("eef0f2") if y > 140 else Color("6d6a66") if y > 65 else Color("4c6136") if forest(x,z) else Color("71893c")
+			var c := Color("5d7370") if y > 140 else Color("49664a") if y > 65 else Color("4c6136") if forest(x,z) else Color("71893c")
+			if y < 65 and normal.y < 0.86: c = c.lerp(Color("72543d"),clampf((0.86-normal.y)*5.0,0.0,0.85))  # lereng bertanah
+			elif y < 65 and noise(x/55+3,z/55) > 0.66: c = c.lerp(Color("b4a16b"),0.5)  # rumput kering
 			if y < 65 and road_dist(x,z) < 11: c = c.lerp(Color("8a7350"),0.55)  # bahu jalan tanah
 			elif y < 65 and Vector2(x,z).distance_to(ZONES[3][1]) < 140: c = Color("8ba63a")
 			elif y < 65 and not forest(x,z) and noise(x/120+9,z/120+4) > 0.55: c = c.lerp(Color("7f9a3c"),0.7)
-			if y < 2 and lake_d(Vector2(x,z)) < 80: c = Color("5f7a36")  # tepian danau berumput
+			if y < 2 and lake_d(Vector2(x,z)) < 80: c = Color("5f7a36") if y > -0.5 else Color("6e5638") if y > -1.2 else Color("b4a16b").lerp(Color("5f7a36"),smoothstep(0.55,0.35,noise(x/18,z/18))) if y > -1.8 else Color("7d6c48") if y > -2.4 else Color("514438")  # rumput, pasir, dasar
 			if at_sea(x,z,20.0): c = Color("e8d5a4")  # pantai
 			if s == 1 and road_dist(x,z) < 12: y -= 0.4  # tanah tidak menembus aspal
 			# versi jauh diturunkan dekat jalan supaya tidak menembus aspal
@@ -162,9 +164,6 @@ func road_net() -> Array:
 	var shore := PackedVector2Array()
 	for i in 241: shore.append(lake_point((i%240)*TAU/240.0,LAKE_ROAD))
 	road_paths.append(shore)
-	var link := PackedVector2Array()
-	for i in 121: link.append(LINK_A.lerp(LINK_B,i/120.0))
-	road_paths.append(link)
 	build_branches()
 	road_paths.append_array(branches)
 	return road_paths
@@ -189,6 +188,21 @@ func crosses_other(grid: Dictionary, id: int, p: Vector2) -> bool:
 				if s[0] != id and Geometry2D.get_closest_point_to_segment(p,s[1],s[2]).distance_to(p) < 5.7: return true
 	return false
 
+# 0 aspal baru, 1 aspal lama, 2 tambalan, 3 retak, 4 beton, 5 tanah, 6 jalan desa (basah diatur cuaca)
+const HALF := [5.6,5.4,5.2,5.0,4.6,3.4,4.8]
+const SURFACE := ["45474f","68665f","57574f","5e5d59","9a968c","8a6a48","62605a"]
+
+func road_type(id: int, p: Vector2) -> int:
+	var branch := id-7
+	if branch == 3: return 5  # Padang Ilalang: jalan tanah
+	if branch == 1 and p.distance_to(ZONES[1][1]) < 110.0: return 4  # tanjakan atas beton
+	if branch == 2: return 3  # hutan: aspal retak, sempit
+	if branch == 0: return 1
+	if id >= 7 or id == 6: return 0  # jalan danau dan jalan masuknya mulus
+	if id == 1 and VILLAGES.any(func(v): return absf(wrapf(p.angle()-v[0],-PI,PI))*p.length() < v[1]*9.0+14.0): return 6
+	var n := noise(p.x/110.0+31.0,p.y/110.0)
+	return 0 if n < 0.45 else 1 if n < 0.6 else 2 if n < 0.75 else 3
+
 func build_road() -> void:
 	var paths := road_net()
 	var grid := {}
@@ -198,31 +212,109 @@ func build_road() -> void:
 			var cell := Vector2i(floori(p[i].x/16),floori(p[i].y/16))
 			if not grid.has(cell): grid[cell] = []
 			grid[cell].append([id,p[i],p[i+1]])
-	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	st.set_normal(Vector3.UP)
+	var tools := {}  # satu mesh per petak 225 m supaya bisa di-cull
 	for id in paths.size():
 		var p: PackedVector2Array = paths[id]
 		var s0 := side_at(p,0)
 		for i in p.size()-1:
 			var s1 := side_at(p,i+1)
 			var a := p[i]; var b := p[i+1]
-			for half in [[-5.6,0.0],[0.0,5.6]]:
-				quad(st,road_v(a+s0*half[0]),road_v(a+s0*half[1]),road_v(b+s1*half[0]),road_v(b+s1*half[1]),Color("55565e"))
-			var marks := [[-4.8,0.12,"e8e8e2"],[4.8,0.12,"e8e8e2"]]
-			if i%2 == 0: marks.append([0.0,0.1,"d9c27a"])
-			for m in marks:
-				var e: float = m[0]; var w: float = m[1]
-				# marka tidak digambar di atas jalan lain (pertigaan jadi bersih)
-				if crosses_other(grid,id,(a+b)*0.5+(s0+s1)*0.5*e): continue
-				quad(st,road_v(a+s0*(e-w),0.03),road_v(a+s0*(e+w),0.03),road_v(b+s1*(e-w),0.03),road_v(b+s1*(e+w),0.03),Color(m[2]))
+			var key := Vector2i(floori(a.x/225),floori(a.y/225))
+			if not tools.has(key):
+				var fresh := SurfaceTool.new(); fresh.begin(Mesh.PRIMITIVE_TRIANGLES); fresh.set_normal(Vector3.UP); tools[key] = fresh
+			var st: SurfaceTool = tools[key]
+			var type := road_type(id,a)
+			var w: float = HALF[type]
+			var strip := func(e0: float, e1: float, lift: float, col: Color):
+				var lo := minf(e0,e1); var hi := maxf(e0,e1)  # urutan titik menghadap ke atas
+				quad(st,road_v(a+s0*hi,lift),road_v(a+s0*lo,lift),road_v(b+s1*hi,lift),road_v(b+s1*lo,lift),col)
+			var base := Color(SURFACE[type]).darkened(hash2(i,id)*0.07)
+			strip.call(-w,0.0,0.0,base); strip.call(0.0,w,0.0,base)
+			var mid := (a+b)*0.5; var across := (s0+s1)*0.5
+			for side: float in [-1.0,1.0]:  # bahu kerikil, dan selokan di desa
+				if crosses_other(grid,id,mid+across*side*(w+0.7)): continue
+				strip.call(side*w,side*(w+1.1),-0.04,Color("8a7b62"))
+				if type == 6:
+					strip.call(side*(w+1.1),side*(w+1.35),0.02,Color("b4b0a6"))
+					strip.call(side*(w+1.35),side*(w+1.85),-0.09,Color("3c4038"))
+					strip.call(side*(w+1.85),side*(w+2.1),0.02,Color("b4b0a6"))
+			var r := hash2(a.x,a.y)
+			if type == 2 and r > 0.55:  # tambalan
+				var u := -w+0.6+hash2(a.y,a.x)*w
+				strip.call(u,u+2.2,0.012,Color("37383d"))
+			if type == 3 and r > 0.4:  # retakan
+				var u := (hash2(a.y,i)-0.5)*w*1.5
+				quad(st,road_v(a+s0*(u+0.07),0.014),road_v(a+s0*u,0.014),road_v(b+s1*(u+r*2.0-1.33),0.014),road_v(b+s1*(u+r*2.0-1.4),0.014),Color("2b2b2e"))
+			if type == 4 and i%2 == 0:  # sambungan pelat beton
+				quad(st,road_v(a+s0*w,0.012),road_v(a-s0*w,0.012),road_v(a.lerp(b,0.03)+s0*w,0.012),road_v(a.lerp(b,0.03)-s0*w,0.012),Color("5f5c55"))
+			if type == 5:  # dua jalur bekas roda
+				for u: float in [-1.4,1.4]: strip.call(u-0.45,u+0.45,0.012,Color("6f5238"))
+			else:
+				var marks := []
+				if type == 0 or type == 1:
+					marks = [[-(w-0.7),0.12,"e8e8e2"],[w-0.7,0.12,"e8e8e2"]]
+				if type != 4 and i%2 == 0: marks.append([0.0,0.1,"d9c27a"])
+				for mk in marks:
+					var e: float = mk[0]
+					if not crosses_other(grid,id,mid+across*e): strip.call(e-mk[1],e+mk[1],0.03,Color(mk[2]))
 			s0 = s1
-	inst(st.commit(),road_mat)
+	for key in tools: inst(tools[key].commit(),road_mat)
 
 func build_lake() -> void:
 	var sh := Shader.new()
-	sh.code = "shader_type spatial; render_mode cull_disabled; uniform vec3 sky_color : source_color = vec3(0.6,0.7,0.8); uniform float disc = 1.0; varying vec3 w; void vertex(){ w = (MODEL_MATRIX*vec4(VERTEX,1.0)).xyz; VERTEX.y += sin(w.x*0.35+TIME*1.1)*0.07+sin(w.z*0.55-TIME*0.8)*0.05; } void fragment(){ if (disc > 0.5 && distance(UV,vec2(0.5)) > 0.5) discard; float g = sin(w.x*0.35+TIME*1.1)*sin(w.z*0.55-TIME*0.8)+sin((w.x+w.z)*0.13+TIME*0.5); ALBEDO = mix(vec3(0.03,0.2,0.3),sky_color,0.4)+vec3(0.04)*smoothstep(0.7,1.6,g); float f = pow(1.0-clamp(dot(NORMAL,VIEW),0.0,1.0),3.0); ALBEDO = mix(ALBEDO,sky_color,f*0.7); NORMAL = normalize(NORMAL+(VIEW_MATRIX*vec4(sin(w.x*1.7+TIME*2.0)*0.08,0.0,sin(w.z*2.1-TIME*1.7)*0.08,0.0)).xyz); ROUGHNESS = 0.1; METALLIC = 0.3; }"
+	sh.code = """shader_type spatial;
+render_mode cull_disabled;
+uniform vec3 sky_color : source_color = vec3(0.6,0.7,0.8);
+uniform vec3 deep : source_color; uniform vec3 mid : source_color; uniform vec3 shallow : source_color;
+uniform float disc = 1.0; uniform float rain = 0.0;
+uniform vec3 sun_dir = vec3(0.0,1.0,0.0); uniform vec3 sun_color : source_color = vec3(0.0);
+uniform sampler2D depth_map : filter_linear, repeat_disable; uniform float has_depth = 0.0; uniform float murk = 0.0;
+varying vec3 w;
+void vertex(){ w = (MODEL_MATRIX*vec4(VERTEX,1.0)).xyz; VERTEX.y += sin(w.x*0.35+TIME*1.1)*0.07+sin(w.z*0.55-TIME*0.8)*0.05; }
+void fragment(){
+	if (disc > 0.5 && distance(UV,vec2(0.5)) > 0.5) discard;
+	vec2 q = (w.xz-vec2(-170.0,90.0))/vec2(2.2,3.6);
+	float t = atan(q.y,q.x);
+	float warp = mix(6.0*sin(3.0*t)+4.0*sin(7.0*t+1.0)+2.5*sin(13.0*t+2.0),-4.0,1.0-smoothstep(0.15,0.4,abs(t)));
+	float e = (length(q)+warp)*step(0.5,disc);
+	vec3 c = mix(mix(deep,mid,smoothstep(20.0,42.0,e)),shallow,smoothstep(42.0,52.0,e));
+	float f = pow(1.0-clamp(dot(NORMAL,VIEW),0.0,1.0),3.0);
+	float depth = 1.0;  // 0 = garis air, 1 = dalam; dari peta kedalaman tanah asli
+	if (has_depth*disc > 0.5) depth = texture(depth_map,(w.xz-vec2(-320.0,-155.0))/vec2(300.0,490.0)).r;
+	c = mix(vec3(0.19,0.2,0.11),c,smoothstep(0.0,0.45,depth));  // dasar berpasir kelihatan di tepi
+	ALBEDO = mix(c,sky_color,0.05+f*0.38);
+	if (rain > 0.01) {
+		vec2 cell = floor(w.xz*1.4); vec2 local = fract(w.xz*1.4)-0.5;
+		float phase = fract(TIME*1.3+fract(sin(dot(cell,vec2(12.9,78.2)))*43758.5));
+		ALBEDO += vec3(0.18)*rain*(1.0-smoothstep(0.0,0.06,abs(length(local)-phase*0.5)))*(1.0-phase);
+	}
+	vec2 n = vec2(sin(w.x*1.7+TIME*1.6)+sin(w.z*0.9+w.x*0.6+TIME), sin(w.z*2.1-TIME*1.4)+sin(w.x*1.1-w.z*0.5-TIME*0.7))*0.035;
+	NORMAL = normalize(NORMAL+(VIEW_MATRIX*vec4(n.x,0.0,n.y,0.0)).xyz);
+	if (disc > 0.5) {
+		// pantulan Gunung Seminung: profil gunung dihitung langsung, tanpa render kedua
+		vec3 eye = normalize(w-CAMERA_POSITION_WORLD);
+		vec3 r = vec3(eye.x+n.x,-eye.y,eye.z+n.y);
+		float level = max(length(r.xz),0.001);
+		vec2 toward = vec2(-1490.0,130.0)-w.xz; float span = length(toward); toward /= span;
+		float ahead = dot(r.xz/level,toward);
+		if (ahead > 0.5) {
+			float side = abs(r.x*toward.y-r.z*toward.x)/level/ahead*span;
+			float ridge = 500.0*pow(1.0-clamp((side-100.0)/750.0,0.0,1.0),1.6)/span;
+			float m = 1.0-smoothstep(ridge*0.92,ridge*1.05+0.001,r.y/level);
+			ALBEDO = mix(ALBEDO,mix(vec3(0.02,0.06,0.045),sky_color,0.3),m*step(side,850.0)*(0.3+f*0.45)*(1.0-murk));
+		}
+		// riak buih tipis yang maju mundur di garis air
+		float lap = 0.09+0.045*sin(TIME*1.4+w.x*0.31+w.z*0.23);
+		ALBEDO = mix(ALBEDO,vec3(0.7,0.74,0.72),(1.0-smoothstep(lap*0.4,lap,depth))*has_depth*0.6);
+	}
+	vec3 wn = normalize(vec3(n.x*2.0,1.0,n.y*2.0));
+	float glint = pow(max(dot(reflect(-normalize(CAMERA_POSITION_WORLD-w),wn),normalize(sun_dir)),0.0),320.0);
+	EMISSION = sun_color*glint*1.4*(1.0-rain);
+	ROUGHNESS = 0.4; SPECULAR = 0.08; ALBEDO *= 0.7;
+}"""
 	water_mat.shader = sh
 	water_mat.set_shader_parameter("disc",1.0)
+	for k in [["deep","17485a"],["mid","327b91"],["shallow","78a9a9"]]: water_mat.set_shader_parameter(k[0],Color(k[1]))
 	var plane := PlaneMesh.new(); plane.size = Vector2(300,490); plane.subdivide_width = 48; plane.subdivide_depth = 72
 	inst(plane,water_mat).position = Vector3(LAKE.x,-2.0,LAKE.y)
 
@@ -234,12 +326,12 @@ func build_grass() -> void:
 			st.set_normal(Vector3.UP); st.add_vertex(v)
 	grass_mesh = st.commit()
 	sites()  # harus sudah jadi sebelum dibaca thread
-	var gsh := Shader.new(); gsh.code = "shader_type spatial;render_mode cull_disabled;uniform float fade = 48.0;varying float h;void vertex(){h=clamp(VERTEX.y/0.7,0.0,1.0);VERTEX *= 1.0-smoothstep(fade*.65,fade,distance((MODEL_MATRIX*vec4(VERTEX,1.)).xyz,CAMERA_POSITION_WORLD));VERTEX.x+=sin(TIME*2.+MODEL_MATRIX[3].x+NODE_POSITION_WORLD.z+float(INSTANCE_ID))*.25*VERTEX.y*VERTEX.y;}void fragment(){ALBEDO=mix(vec3(.24,.33,.1),vec3(.6,.6,.25),h);EMISSION=ALBEDO*.08;NORMAL=(VIEW_MATRIX*vec4(0.,1.,0.,0.)).xyz;}"
+	var gsh := Shader.new(); gsh.code = "shader_type spatial;render_mode cull_disabled;uniform float fade = 48.0;uniform float glow = 0.08;varying float h;void vertex(){h=clamp(VERTEX.y/0.7,0.0,1.0);VERTEX *= 1.0-smoothstep(fade*.65,fade,distance((MODEL_MATRIX*vec4(VERTEX,1.)).xyz,CAMERA_POSITION_WORLD));VERTEX.x+=sin(TIME*2.+MODEL_MATRIX[3].x+NODE_POSITION_WORLD.z+float(INSTANCE_ID))*.25*VERTEX.y*VERTEX.y;}void fragment(){ALBEDO=mix(vec3(.24,.33,.1),vec3(.6,.6,.25),h);EMISSION=ALBEDO*glow;NORMAL=(VIEW_MATRIX*vec4(0.,1.,0.,0.)).xyz;}"
 	grass_mat.shader = gsh
 
 func build_vegetation() -> void:
 	await get_tree().process_frame
-	kinds = [tree_cone(),tree_round(),tree_palm()]
+	kinds = [call("pine",0),call("pine",1),call("pine",2),call("broad",0),call("broad",1),call("broad",2)]
 	var cells := {}
 	for ix in range(-82,83):
 		gen_veg = (ix+82)/165.0
@@ -251,11 +343,11 @@ func build_vegetation() -> void:
 			var shore := lake_d(Vector2(x,z))
 			if shore < 92 or at_sea(x,z,6.0): continue
 			if hash2(ix+31,iz+17) > (0.55 if forest(x,z) else 0.04): continue
-			if reserved(x,z,3.0): continue
+			if reserved(x,z,3.0) or Rect2(-48,48,64,80).has_point(Vector2(x,z)) or call("slope",x,z) > 0.75: continue
 			if ZONES.any(func(q): return q[1].distance_to(Vector2(x,z)) < q[3]+4.0): continue
 			var y := hgt(x,z)
 			if y > 135: continue
-			var kind := 2 if shore < 110 else 0 if forest(x,z) or y > 45 else 1
+			var kind := (0 if forest(x,z) or y > 45 else 3)+int(noise(x/45,z/45)*2.4+hash2(ix,iz+9)*0.9)%3
 			var key := Vector3i(floori(x/150),floori(z/150),kind)
 			if not cells.has(key): cells[key] = []
 			var size := 0.8+hash2(ix,iz+3)*0.6
@@ -263,13 +355,11 @@ func build_vegetation() -> void:
 			cells[key].append(Transform3D(basis_t,Vector3(x,y-0.2,z)))
 			trees[Vector2i(floori(x/4),floori(z/4))] = Vector2(x,z)
 	tree_cells(cells,func(key): return kinds[key.z],"trees_near")
-	var far := {}
-	for key in cells:
-		var k2 := Vector2i(key.x,key.y)
-		if not far.has(k2): far[k2] = []
-		far[k2].append_array(cells[key])
-	var cheap := solid_mesh([[cylinder(0,2.3,6.5,4),Vector3(0,3.6,0),"314f31"]])
-	tree_cells(far,func(_k): return cheap,"trees_far")
+	var cheap := [solid_mesh([[cylinder(0,2.3,6.5,4),Vector3(0,5.0,0),"2d4a33"]]),
+		solid_mesh([[cylinder(0.3,0.35,3.4,3),Vector3(0,1.7,0),"5a4330"],[ball(2.5,3.8),Vector3(0,4.8,0),"4d6b32"]]),
+		solid_mesh([[cylinder(0.2,0.3,6,3),Vector3(0,3,0),"7a6247"],[cylinder(0.3,2.8,0.9,5),Vector3(0,6,0),"3f7a34"]])]
+	tree_cells(cells,func(key): return cheap[key.z/3],"trees_far")
+	await call("build_undergrowth")
 	if get("stats") != null: call("apply_quality",get("level"))
 	gen_veg = 1.0
 
@@ -283,6 +373,10 @@ func tree_cells(cells: Dictionary, mesh_for: Callable, group: String) -> void:
 			var v := hash2(list[i].origin.x,list[i].origin.z)
 			mm.set_instance_color(i,Color(0.85+v*0.3,0.9+v*0.15,0.85))
 		var o := MultiMeshInstance3D.new(); o.multimesh = mm; o.cast_shadow = 0; o.material_override = tree_mat()
+		var lo := Vector2(list[0].origin.x,list[0].origin.z); var hi := lo
+		for t in list:
+			lo = lo.min(Vector2(t.origin.x,t.origin.z)); hi = hi.max(Vector2(t.origin.x,t.origin.z))
+		o.set_meta("r",lo.distance_to(hi)*0.5)
 		add_child(o); o.add_to_group(group)
 
 func grass_list(k: Vector2i, count: int) -> Array:
@@ -295,7 +389,7 @@ func grass_list(k: Vector2i, count: int) -> Array:
 		for b in count:
 			var gx := k.x*16+a*gap+hash2(k.x*20+a,k.y*20+b)*gap; var gz := k.y*16+b*gap+hash2(k.y*20+b,k.x*20+a)*gap
 			var p := Vector2(gx,gz)
-			if road_dist(gx,gz) <= 6.5 or lake_d(p) <= 62 or (river and on_river(gx,gz)) or at_sea(gx,gz,12.0): continue
+			if road_dist(gx,gz) <= 6.5 or lake_d(p) <= 62 or ranau_paved(p) or (river and on_river(gx,gz)) or at_sea(gx,gz,12.0): continue
 			if near.any(func(s): return s["kind"] != "pole" and s["p"].distance_to(p) < (9.5 if s["kind"] == "spbu" else 4.0)): continue
 			list.append(Transform3D(Basis(Vector3.UP,hash2(a,b)*6),Vector3(gx,hgt(gx,gz),gz)))
 	return list
@@ -331,18 +425,12 @@ func update_grass(at: Vector3) -> void:
 				grass_task = WorkerThreadPool.add_task(_grass_job.bind(grass_job))
 				return
 
-func set_weather() -> void:
-	var w: Array = [["4f86c6","e9d3a4",1.1],["332c5e","f08a55",0.8],["3a434e","8d96a0",0.4]][weather]
-	sky.sky_top_color = Color(w[0]); sky.sky_horizon_color = Color(w[1]); sky.ground_horizon_color = Color(w[1])
-	env.fog_light_color = Color(w[1]); sun.light_energy = w[2]*0.75; wet = weather == 2
-	env.fog_density = 0.006 if wet else 0.0018
-
 var _tree_mat: ShaderMaterial
 
 func tree_mat() -> ShaderMaterial:
 	if _tree_mat: return _tree_mat
 	var sh := Shader.new()
-	sh.code = "shader_type spatial; render_mode cull_disabled; void vertex(){ float k = max(VERTEX.y-1.5,0.0); VERTEX.x += sin(TIME*1.4+NODE_POSITION_WORLD.x+float(INSTANCE_ID))*0.012*k; } void fragment(){ vec3 c = COLOR.rgb; if (!OUTPUT_IS_SRGB) c = pow(c,vec3(2.2)); ALBEDO = c; EMISSION = c*0.12; ROUGHNESS = 0.95; }"
+	sh.code = "shader_type spatial; render_mode cull_disabled; uniform float glow = 0.12; void vertex(){ float k = max(VERTEX.y-1.5,0.0); VERTEX.x += sin(TIME*1.4+NODE_POSITION_WORLD.x+float(INSTANCE_ID))*0.012*k; } void fragment(){ vec3 c = COLOR.rgb; if (!OUTPUT_IS_SRGB) c = pow(c,vec3(2.2)); ALBEDO = c; EMISSION = c*glow; ROUGHNESS = 0.95; }"
 	_tree_mat = ShaderMaterial.new(); _tree_mat.shader = sh
 	return _tree_mat
 

@@ -28,6 +28,34 @@ func lake_d(p: Vector2) -> float:  # danau memanjang
 	var q := p-LAKE
 	return Vector2(q.x/2.2,q.y/3.6).length()
 
+# Danau Ranau: garis pantai berteluk, area wisata datar di t=0, dermaga
+const PAD_Y := 1.2
+const DECK_Y := -1.2
+const DOCK := Rect2(-84,88.4,46,3.2)
+const RANAU_PAVED := [Rect2(-7,58,10,16),Rect2(-40,88.4,46,3.2),Rect2(-15,108,7,9)]
+const RANAU_BLOCKS := [Rect2(-12,108.5,4,8),Rect2(-32.3,59.7,0.6,0.6),Rect2(-28.3,59.7,0.6,0.6),Rect2(-32.3,63.7,0.6,0.6),Rect2(-28.3,63.7,0.6,0.6)]
+
+var round_blocks: Array = []  # [posisi, radius]
+var decks: Array = []  # [ujung a, ujung b, setengah lebar, tinggi]
+
+var bumps: Array = []  # polisi tidur: posisi di jalan
+
+func bump_at(p: Vector2) -> float:
+	for b in bumps:
+		var d := p.distance_to(b[0])
+		if d < 6.0 and absf((p-b[0]).dot(b[1])) < 0.5: return 0.07*(1.0-absf((p-b[0]).dot(b[1]))*2.0)
+	return 0.0
+
+func shore_angle(x: float, z: float) -> float:
+	return atan2((z-LAKE.y)/3.6,(x-LAKE.x)/2.2)
+
+func shore_warp(t: float) -> float:  # samakan dengan shader air
+	var w := 6.0*sin(3.0*t)+4.0*sin(7.0*t+1.0)+2.5*sin(13.0*t+2.0)
+	return lerpf(w,-4.0,1.0-smoothstep(0.15,0.4,absf(t)))
+
+func ranau_paved(p: Vector2) -> bool:
+	return RANAU_PAVED.any(func(r): return r.has_point(p))
+
 func on_spoke(a: float, r: float, w: float) -> bool:
 	for s in SPOKES:
 		if absf(wrapf(a-s,-PI,PI))*r < w: return true
@@ -42,6 +70,7 @@ func add_site(a: float, off: float, kind: String, idx: int) -> void:
 	if (kind == "house" or kind == "pole") and off > 0 and on_spoke(a,rr(a)+off,9.0): return
 	var p := Vector2(cos(a),sin(a))*(rr(a)+off)
 	if (kind == "house" or kind == "pole") and branch_dist(p) < 9.0: return
+	if kind == "house" and road_dist(p.x,p.y) < 7.6: return
 	var q := Vector2(cos(a+0.01),sin(a+0.01))*(rr(a+0.01)+off)
 	var s := {"p":p,"h":atan2(q.x-p.x,q.y-p.y),"a":a,"off":off,"kind":kind,"i":idx}
 	site_list.append(s)
@@ -76,7 +105,7 @@ func sites() -> Array:
 				if half < 4 and absf(side) > 15: continue
 				n += 1
 				add_site(a,r2(a)+side-rr(a),"house",n)
-				site_list[-1]["side"] = side
+				if site_list[-1]["i"] == n: site_list[-1]["side"] = side
 	return site_list
 
 func near_sites(x: float, z: float) -> Array:
@@ -100,6 +129,10 @@ func reserved(x: float, z: float, margin: float) -> bool:  # area tanpa pohon/ru
 
 func solid(p: Vector2) -> bool:
 	if at_sea(p.x,p.y,130.0): return true
+	for block in round_blocks:
+		if p.distance_to(block[0]) < block[1]: return true
+	for block in RANAU_BLOCKS:
+		if block.has_point(p): return true
 	var edge := absf(p.length()-rr(p.angle()))
 	if river_dist(p.x,p.y) < 22 and edge > 5.2 and edge < 8: return true  # pagar jembatan
 	for s in near_sites(p.x,p.y):
@@ -140,11 +173,6 @@ func road_info(x: float, z: float) -> Vector2:  # x = jarak ke jalan terdekat, y
 	var h := ry(a)
 	var dl := absf(lake_d(p)-LAKE_ROAD)*2.4
 	if dl < d: d = dl; h = 1.2
-	var c := Geometry2D.get_closest_point_to_segment(p,LINK_A,LINK_B)
-	var ds := p.distance_to(c)
-	if ds < d:
-		d = ds; h = lerpf(1.2,ry(0.0),clampf((c.x-LINK_A.x)/(LINK_B.x-LINK_A.x),0.0,1.0))
-		h = lerpf(ry(a),h,smoothstep(8.0,40.0,absf(r-inner)))
 	var main_d := d; var main_h := h
 	for s in branch_grid.get(Vector2i(floori(x/64),floori(z/64)),[]):
 		var q := Geometry2D.get_closest_point_to_segment(p,s[0],s[1])
@@ -152,7 +180,7 @@ func road_info(x: float, z: float) -> Vector2:  # x = jarak ke jalan terdekat, y
 		if bd < d:
 			d = bd
 			var t: float = q.distance_to(s[0])/maxf(0.01,s[0].distance_to(s[1]))
-			h = lerpf(main_h,lerpf(s[2],s[3],t),smoothstep(8.0,40.0,main_d))
+			h = lerpf(main_h,lerpf(s[2],s[3],t),smoothstep(6.0,70.0,main_d))
 	return Vector2(d,h)
 
 func road_dist(x: float, z: float) -> float: return road_info(x,z).x
@@ -179,7 +207,11 @@ func hgt(x: float, z: float) -> float:
 	h += 18.0*west*smoothstep(88.0,100.0,ld)*(1.0-smoothstep(112.0,145.0,ld))*smoothstep(10.0,22.0,road.x)
 	var bank := maxf(smoothstep(10.0,22.0,river_dist(x,z)),smoothstep(60.0,95.0,absf(r-rr(a))))
 	h = lerpf(ry(a)-5.0,h,bank)
-	h = lerpf(-4.0,h,smoothstep(38.0,70.0,lake_d(Vector2(x,z))))
+	var t := shore_angle(x,z)
+	var eff := lake_d(Vector2(x,z))+shore_warp(t)
+	var flat := 1.0-smoothstep(0.15,0.3,absf(t))
+	h = lerpf(h,PAD_Y,flat*(1.0-smoothstep(82.0,95.0,eff)))
+	h = lerpf(-4.0,h,smoothstep(lerpf(38.0,46.0,flat),lerpf(70.0,60.0,flat),eff))
 	var sea := coast(x,z)
 	if sea > 0.0:  # tebing turun ke pantai, lalu dasar laut
 		var edge := r-r2(a)
@@ -189,7 +221,11 @@ func hgt(x: float, z: float) -> float:
 
 func ground(x: float, z: float) -> float:
 	var road := road_info(x,z)
-	return road.y+0.14 if road.x < 6 else hgt(x,z)
+	var g: float = road.y+0.14 if road.x < 6 else hgt(x,z)
+	for d in decks:
+		var p := Vector2(x,z)
+		if Geometry2D.get_closest_point_to_segment(p,d[0],d[1]).distance_to(p) < d[2]: g = maxf(g,d[3])
+	return maxf(g,DECK_Y) if DOCK.has_point(Vector2(x,z)) else g
 
 func wave(x: float, z: float) -> float:
 	var t := Time.get_ticks_msec()*0.001
@@ -205,7 +241,7 @@ func depth_at(x: float, z: float) -> float: return water_level(x,z)-ground(x,z)
 # tujuan di ujung jalan cabang: [nama, posisi, tinggi, radius datar, radius lereng, sudut pangkal di lingkar dalam]
 const ZONES := [
 	["Bukit Bintang",Vector2(100,-200),52.0,22.0,150.0,-1.1],
-	["Puncak Angin",Vector2(60,360),30.0,18.0,100.0,1.15],
+	["Puncak Angin",Vector2(60,360),21.0,18.0,100.0,1.15],
 	["Hutan Pinus",Vector2(-230,-230),8.0,16.0,55.0,3.93],
 	["Padang Ilalang",Vector2(230,230),4.0,80.0,150.0,0.785]]
 var branches: Array = []  # [PackedVector2Array]
@@ -224,8 +260,16 @@ func build_branches() -> void:
 		var line := PackedVector2Array(); var hs := []
 		for i in count+1:
 			var t := float(i)/count
-			line.append(from.lerp(to,t)+side*sin(t*TAU)*sin(t*PI)*bend)
-			hs.append(lerpf(ry(a),z[2],smoothstep(0.08,0.95,t)))
+			var zig: float = [24.0,20.0,0.0,0.0][n]  # kelokan memperpanjang jalan gunung
+			line.append(from.lerp(to,t)+side*(sin(t*TAU)*sin(t*PI)*bend+sin(t*TAU*2.0)*zig))
+			hs.append(0.0)
+		# tinggi mengikuti panjang jalan sebenarnya, bukan jarak lurus
+		var total := 0.0; var run := [0.0]
+		for i in count:
+			total += line[i].distance_to(line[i+1]); run.append(total)
+		for i in count+1:
+			var u: float = clampf((run[i]-8.0)/(total-8.0-12.0),0.0,1.0)  # datar dulu di pertigaan
+			hs[i] = lerpf(ry(a),z[2],lerpf(u,smoothstep(0.0,1.0,u),0.15))
 		branches.append(line)
 		for i in count:
 			var c := Vector2i(floori(line[i].x/64),floori(line[i].y/64))
@@ -234,6 +278,21 @@ func build_branches() -> void:
 					var key := c+Vector2i(dx,dz)
 					if not branch_grid.has(key): branch_grid[key] = []
 					branch_grid[key].append([line[i],line[i+1],hs[i],hs[i+1]])
+
+	var link := PackedVector2Array(); var hs := []  # jalan masuk Danau Ranau
+	var side := (LINK_B-LINK_A).normalized().orthogonal()
+	for i in 101:
+		var t := i/100.0
+		link.append(LINK_A.lerp(LINK_B,t)+side*sin(t*TAU*1.5)*sin(t*PI)*45.0)
+		hs.append(lerpf(1.2,ry(0.0),t)+11.0*pow(sin(t*PI),2.0))
+	branches.append(link)
+	for i in 100:
+		var c := Vector2i(floori(link[i].x/64),floori(link[i].y/64))
+		for dx in range(-1,2):
+			for dz in range(-1,2):
+				var key := c+Vector2i(dx,dz)
+				if not branch_grid.has(key): branch_grid[key] = []
+				branch_grid[key].append([link[i],link[i+1],hs[i],hs[i+1]])
 
 func branch_dist(p: Vector2) -> float:
 	var d := 999.0

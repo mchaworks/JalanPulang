@@ -1,9 +1,10 @@
 extends Node
 # Suara dari res://audio/ (dibuat oleh tools/suara.py, boleh diganti rekaman asli).
-const NAMES := ["angin","burung","jangkrik","hutan","danau","ombak","kota","hujan","unggun"]
+const NAMES := ["angin","burung","jangkrik","hutan","danau","ombak","kota","hujan","unggun","kodok","pagi"]
 var game
 var tracks := {}  # nama -> AudioStreamPlayer
 var motors := []  # [player, rpm acuan]
+var tone_rpm := 1200.0
 
 func _ready() -> void:
 	for layer in [["motor",1300.0],["motor_mid",4000.0],["motor_high",7500.0]]:
@@ -33,7 +34,8 @@ func _process(dt: float) -> void:
 	if game.real_engine: drive_sound(dt)
 	var at: Vector3 = game.ppos if game.foot else game.pos
 	var p := Vector2(at.x,at.z)
-	var night: bool = int(game.day_t/game.DAY_STEP) >= 3
+	var hour := int(game.day_t/game.DAY_STEP)
+	var night: bool = hour >= 4
 	var rain: bool = game.weather == 2
 	var woods: float = near(p,game.ZONES[2][1],60.0,170.0)
 	if game.forest(p.x,p.y): woods = maxf(woods,0.7)
@@ -45,7 +47,9 @@ func _process(dt: float) -> void:
 	var speed: float = 0.0 if game.foot else game.vel.length()
 	var want := {
 		"angin": 0.25+0.5*smoothstep(10.0,45.0,at.y)+0.4*smoothstep(8.0,28.0,speed),
-		"burung": 0.0 if night or rain else 0.3+0.25*woods-0.2*town,
+		"burung": 0.0 if night or rain or hour == 0 else 0.3+0.25*woods-0.2*town,
+		"pagi": 0.5 if hour == 0 and not rain else 0.0,
+		"kodok": maxf(lake,town*0.5) if night or rain else 0.0,
 		"jangkrik": 0.6 if night and not rain else 0.0,
 		"hutan": woods*0.8, "danau": lake*0.85, "ombak": sea, "kota": town*0.6,
 		"hujan": 0.8 if rain else 0.0,
@@ -60,8 +64,9 @@ func _process(dt: float) -> void:
 
 func drive_sound(dt: float) -> void:
 	var on: bool = not game.foot and not game.in_menu
-	var load_v: float = (0.95 if game.hud.held("gas") else 0.55) if on else 0.0
-	var rpm: float = maxf(1100.0,game.rpm)
+	var load_v: float = lerpf(0.55,0.95,game.throttle)*(0.7 if game.shift > 0.12 else 1.0) if on else 0.0
+	tone_rpm = lerpf(tone_rpm,maxf(1100.0,game.rpm),minf(1.0,dt*14.0))
+	var rpm: float = tone_rpm
 	for i in motors.size():
 		var m: AudioStreamPlayer = motors[i][0]
 		var ref: float = motors[i][1]
@@ -72,5 +77,5 @@ func drive_sound(dt: float) -> void:
 		var vol := move_toward(db_to_linear(m.volume_db),load_v*sqrt(mix),dt*5.0)
 		m.volume_db = linear_to_db(maxf(vol,0.0001))
 		m.pitch_scale = clampf(rpm/ref,0.6,1.9)
-		if vol > 0.005 and not m.playing: m.play()
-		elif vol <= 0.005 and m.playing: m.stop()
+		if on and not m.playing: m.play()
+		elif not on and vol <= 0.005 and m.playing: m.stop()

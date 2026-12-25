@@ -17,6 +17,7 @@ jobs:
           $G --headless --import 2>&1 | tee log.txt
           timeout 120 $G --headless --quit-after 600 2>&1 | tee -a log.txt
           ! grep -E "SCRIPT ERROR|Parse Error|^ERROR:" log.txt
+          for t in perf cuaca ranau fisika nav audio; do echo "== tes $t"; timeout 300 $G --headless -s tes/$t.gd; done
           echo "== tes relay"; timeout 200 $G --headless -s tes/e2e.gd
           curl -sSLf -o /tmp/lk.zip https://github.com/NodotProject/godot-livekit/releases/download/v0.4.0/godot-livekit-release.zip
           unzip -q /tmp/lk.zip -d .

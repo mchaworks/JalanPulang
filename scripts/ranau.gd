@@ -1,0 +1,229 @@
+extends "res://scripts/houses.gd"
+# Area wisata Danau Ranau dan siluet Gunung Seminung.
+
+var peaks: Array = []
+
+func scenery_start() -> void:
+	await super()
+	build_area()
+	build_shore_trees()
+	build_seminung()
+	scenery(0)
+
+func scenery(dt: float) -> void:
+	super(dt)
+	water_mat.set_shader_parameter("rain",rain_mix)
+	for m in peaks:
+		m.set_shader_parameter("haze",sky.sky_horizon_color)
+		m.set_shader_parameter("thick",Fog.mountain_thick(fog_mix,rain_mix))
+		m.set_shader_parameter("sun_dir",sun.global_transform.basis.z)
+		m.set_shader_parameter("light",clampf(0.2+sun.light_energy,0.2,1.0))
+	water_mat.set_shader_parameter("sun_dir",sun.global_transform.basis.z)
+	water_mat.set_shader_parameter("sun_color",sun.light_color*sun.light_energy)
+
+func build_area() -> void:
+	var b := []; var roof := []; var lamps := []
+	var put := func(x: float, z: float, o: Vector3, s: Vector3, c: String): part(b,Vector3(x,PAD_Y,z),0.0,o,s,c)
+	# parkir dan jalur ke dermaga
+	put.call(-2,66,Vector3(0,0.03,0),Vector3(10,0.06,16),"8d877c")
+	for i in 7: put.call(-2,59.5+i*2.2,Vector3(0,0.07,0),Vector3(4,0.02,0.1),"e8e2d0")
+	put.call(-17,90,Vector3(0,0.04,0),Vector3(46,0.08,3),"a49c8d")
+	# dermaga: papan, tiang, pagar satu sisi
+	for i in 38:
+		var x := DOCK.position.x+0.6+i*1.2
+		part(b,Vector3(x,DECK_Y-0.07,90),0.0,Vector3.ZERO,Vector3(1.12,0.14,3.2),"72503a" if i%2 == 0 else "83603f")
+		if i%3 == 0:
+			for z in [88.5,91.5]: part(b,Vector3(x,DECK_Y-1.3,z),0.0,Vector3.ZERO,Vector3(0.22,2.5,0.22),"4a3320")
+			part(b,Vector3(x,DECK_Y,88.5),0.0,Vector3(0,0.45,0),Vector3(0.14,0.9,0.14),"72503a")
+	# warung menghadap danau (barat)
+	put.call(-10,112.5,Vector3(1.8,1.4,0),Vector3(0.2,2.8,8),"d6c7ac")
+	for z in [-3.9,3.9]:
+		put.call(-10,112.5,Vector3(0,1.4,z),Vector3(3.8,2.8,0.18),"b9794a")
+		put.call(-10,112.5,Vector3(-2.8,1.25,z),Vector3(0.14,2.5,0.14),"72503a")
+	part(roof,Vector3(-10.4,PAD_Y+3.5,112.5),0.0,Vector3.ZERO,Vector3(6.4,1.4,9),"985642")
+	put.call(-10,112.5,Vector3(-1.6,0.55,0),Vector3(0.6,1.1,6),"72503a")
+	for i in 14: put.call(-10,109.9+i*0.4,Vector3(-1.6,1.3,0),Vector3(0.22,0.4,0.22),["d9433a","f0b429","5aa05a"][i%3])
+	for z in [103.0,108.0]:
+		put.call(-17,z,Vector3(0,0.75,0),Vector3(1.3,0.08,1.3),"987451")
+		put.call(-17,z,Vector3(0,0.37,0),Vector3(0.12,0.74,0.12),"4a3320")
+		for dz in [-1.0,1.0]:
+			put.call(-17,z,Vector3(0,0.45,dz),Vector3(0.48,0.08,0.48),"327b91")
+			put.call(-17,z,Vector3(0,0.75,dz*1.22),Vector3(0.48,0.55,0.07),"327b91")
+			for dx in [-0.19,0.19]: put.call(-17,z,Vector3(dx,0.22,dz),Vector3(0.06,0.44,0.4),"327b91")
+	sign_at(Vector3(-12.8,PAD_Y+2.9,112.5),"Warung Ranau\nkopi · pisang goreng")
+	# gazebo
+	for x in [-2.0,2.0]:
+		for z in [-2.0,2.0]: put.call(-30,62,Vector3(x,1.35,z),Vector3(0.22,2.7,0.22),"72503a")
+	put.call(-30,62,Vector3(0,0.1,0),Vector3(4.6,0.2,4.6),"83603f")
+	part(roof,Vector3(-30,PAD_Y+3.3,62),0.0,Vector3.ZERO,Vector3(5.6,1.3,5.6),"985642")
+	# bangku menghadap danau
+	for z in [96.0,101.0,116.0]:
+		put.call(-28,z,Vector3(0,0.45,0),Vector3(0.5,0.09,2),"987451")
+		put.call(-28,z,Vector3(0.28,0.85,0),Vector3(0.08,0.45,2),"987451")
+		for dz in [-0.85,0.85]: put.call(-28,z,Vector3(0,0.22,dz),Vector3(0.4,0.44,0.1),"4a3320")
+	# lampu, tempat sampah, papan informasi
+	for x in [-38.0,-24.0,-10.0,2.0]:
+		put.call(x,87.6,Vector3(0,1.3,0),Vector3(0.12,2.6,0.12),"3d3a36")
+		part(lamps,Vector3(x,PAD_Y,87.6),0.0,Vector3(0,2.7,0),Vector3(0.3,0.3,0.3),"ffd6a0")
+	part(lamps,Vector3(-30,PAD_Y,62),0.0,Vector3(0,2.5,0),Vector3(0.3,0.3,0.3),"ffd6a0")
+	part(lamps,Vector3(-10.5,PAD_Y,112.5),0.0,Vector3(0,2.6,0),Vector3(0.2,0.15,6),"ffd6a0")
+	for p in [Vector2(-7.5,84),Vector2(-14,117),Vector2(-27,66)]: put.call(p.x,p.y,Vector3(0,0.4,0),Vector3(0.5,0.8,0.5),"355b3d")
+	put.call(1,84,Vector3(0,1.3,0),Vector3(0.15,1.2,2.2),"d6c7ac")
+	for z in [-1.0,1.0]: put.call(1,84,Vector3(0,0.9,z),Vector3(0.12,1.8,0.12),"72503a")
+	sign_at(Vector3(-40,PAD_Y+1.6,87),"Spot foto")
+	sign_at(Vector3(565,6.0,8),"Danau Ranau\n600 m")
+	var plain := StandardMaterial3D.new(); plain.vertex_color_use_as_albedo = true; plain.vertex_color_is_srgb = true; plain.roughness = 0.95
+	for set_ in [[BoxMesh.new(),b],[PrismMesh.new(),roof]]:
+		batch_one(set_[0],plain,set_[1],"detail")
+		(get_child(get_child_count()-1) as MultiMeshInstance3D).cast_shadow = 1
+	batch_one(BoxMesh.new(),lamp_mat,lamps,"detail")
+
+func build_shore_trees() -> void:
+	var list := []
+	for i in 260:  # berkelompok, ada celah pandang
+		var t := wrapf(i*TAU/260.0,-PI,PI)
+		if absf(t) < 0.22 or noise(i/9.0,3.0) < 0.5: continue
+		var p := lake_point(t,69.0+hash2(i,61)*6.0)
+		if branch_dist(p) < 9.0: continue
+		list.append(p)
+	list.append_array([Vector2(-24,54),Vector2(-36,75),Vector2(-24,121),Vector2(-5,124)])
+	var all := list
+	for v in 3:
+		var mesh: ArrayMesh = call("broad",v)
+		list = all.filter(func(q): return int(hash2(q.x,q.y)*3.0)%3 == v)
+		var entries := []
+		for i in list.size():
+			var p: Vector2 = list[i]
+			var k := 0.65+hash2(i,62)*0.75
+			var basis_t := Basis(Vector3.UP,hash2(i,63)*TAU).scaled(Vector3(k,k*(0.8+hash2(i,64)*0.5),k))
+			entries.append([Transform3D(basis_t,Vector3(p.x,hgt(p.x,p.y)-0.2,p.y)),Color(0.8+hash2(i,65)*0.35,0.85+hash2(i,66)*0.25,0.85)])
+			trees[Vector2i(floori(p.x/4),floori(p.y/4))] = p
+		batch(mesh,tree_mat(),entries,"detail",1)
+
+# satu gunung: tapak lonjong, puncak miring, punggung bukit tak beraturan
+func massif(at: Vector2, radius: float, height: float, stretch: float, lean: Vector2, seed_: float, haze_mix: float) -> void:
+	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var point := func(i: int, j: int) -> Vector3:
+		var a := (i%96)*TAU/96.0; var u := j/22.0
+		var ca := cos(a); var sa := sin(a)
+		# punggungan besar dan alur kecil, sedikit memilin ke arah puncak
+		var t := a+(noise(u*3.0+seed_,seed_)-0.5)*0.9
+		var ridge := 1.0-absf(noise(cos(t)*3.2+seed_,sin(t)*3.2)*2.0-1.0)
+		var rib := noise(cos(t)*9.0,sin(t)*9.0+seed_)-0.5
+		var carve := (pow(ridge,2.0)*0.55+rib*0.22)*sin(minf(1.0,u*1.08)*PI)
+		# satu sisi landai, sisi lain curam
+		var side := 1.0+0.45*cos(a-seed_)+0.18*sin(2.0*a+seed_*2.0)
+		var r := radius*(pow(1.0-u,1.15)*0.86+0.14)*side*(0.82+carve)
+		var y := height*(0.55*u+0.45*u*u)+(noise(i*0.21+seed_,j*0.45)-0.5)*height*0.13*sin(u*PI)
+		if j == 22: y += (noise(ca*2.5+seed_,sa*2.5)-0.6)*height*0.13  # bibir kawah tidak rata
+		return Vector3(at.x+ca*r+lean.x*u*u,y-12.0,at.y+sa*r*stretch+lean.y*u*u)
+	var tri := func(v: Array):
+		var n: Vector3 = (v[2]-v[0]).cross(v[1]-v[0]).normalized()
+		if n.y < 0: n = -n
+		for q in v:
+			st.set_normal(n); st.add_vertex(q)
+	for i in 96:
+		for j in 22:
+			tri.call([point.call(i,j),point.call(i+1,j),point.call(i,j+1)])
+			tri.call([point.call(i+1,j),point.call(i+1,j+1),point.call(i,j+1)])
+		tri.call([point.call(i,22),point.call(i+1,22),Vector3(at.x+lean.x,height*0.93-12.0,at.y+lean.y)])  # kawah dangkal
+	var sh := Shader.new()
+	sh.code = """shader_type spatial;
+render_mode unshaded, cull_disabled, fog_disabled;
+uniform vec3 haze : source_color; uniform float light = 1.0; uniform float haze_mix = 0.4; uniform float top = 400.0; uniform float thick = 0.0;
+uniform vec3 sun_dir = vec3(0.6,0.55,-0.4);
+varying vec3 w; varying vec3 n;
+void vertex(){ w = VERTEX; n = NORMAL; vec3 d = VERTEX-CAMERA_POSITION_WORLD; float m = length(d); if (m > 850.0) VERTEX = CAMERA_POSITION_WORLD+d*((850.0+(m-850.0)*0.05)/m); }
+float h21(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
+float vn(vec2 p){ vec2 i = floor(p); vec2 f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y); }
+void fragment(){
+	vec2 q = vec2(w.x+w.z, w.y*1.6);
+	float broad = vn(q/70.0)*0.65+vn(q/27.0)*0.35;  // petak hutan lebat, semak, dan ladang
+	float crown = vn(q/8.0);  // tajuk pohon
+	vec3 c = mix(vec3(0.025,0.075,0.04),vec3(0.07,0.14,0.055),smoothstep(0.35,0.65,broad));
+	c = mix(c,vec3(0.17,0.19,0.075),smoothstep(0.62,0.72,broad)*(1.0-smoothstep(0.12,0.32,w.y/top)));  // kebun di kaki gunung
+	c *= 0.72+0.56*crown;
+	float steep = 1.0-clamp(abs(n.y),0.0,1.0);
+	float rock = smoothstep(0.68,0.9,w.y/top+(broad-0.5)*0.35+steep*0.12);
+	c = mix(c,vec3(0.13,0.115,0.10)*(0.8+0.4*crown),rock);
+	c *= (0.45+0.9*clamp(dot(n,normalize(sun_dir)),0.0,1.0))*light;
+	ALBEDO = mix(mix(c,haze,clamp(haze_mix+0.35*(1.0-smoothstep(0.0,top*0.45,w.y)),0.0,0.9)),haze,thick);
+}"""
+	var m := ShaderMaterial.new(); m.shader = sh
+	m.set_shader_parameter("haze_mix",haze_mix); m.set_shader_parameter("top",height)
+	peaks.append(m); inst(st.commit(),m).extra_cull_margin = 2000.0
+
+func build_seminung() -> void:
+	massif(Vector2(-1520,200),660.0,560.0,1.25,Vector2(30,-70),2.0,0.28)  # Seminung
+	massif(Vector2(-1250,60),260.0,100.0,1.8,Vector2(25,40),3.3,0.42)  # bukit berlapis di kaki
+	massif(Vector2(-1310,-150),290.0,145.0,1.5,Vector2(-30,10),9.1,0.36)
+	massif(Vector2(-1420,-330),340.0,230.0,1.4,Vector2(-20,40),7.0,0.45)
+	massif(Vector2(-1400,720),380.0,260.0,1.2,Vector2(0,-50),11.0,0.5)
+	massif(Vector2(-1280,330),230.0,120.0,1.9,Vector2(20,30),5.0,0.15)  # bukit depan
+	build_shore_detail()
+	build_facilities()
+
+func waterline(t: float) -> Vector2:
+	var d := 40.0
+	while d < 78.0 and hgt(lake_point(t,d).x,lake_point(t,d).y) < -1.95: d += 0.5
+	return lake_point(t,d)
+
+func build_shore_detail() -> void:
+	var stones := []; var boulders := []; var roots := []; var grass_ := []
+	for i in 1100:
+		var t := wrapf(i*TAU/1100.0,-PI,PI)
+		if absf(t) < 0.2: continue  # area dermaga tetap bersih
+		var p := waterline(t); var out := (p-LAKE).normalized()
+		p += out*(hash2(i,201)*3.0-1.0)
+		var section := noise(i/45.0,21.0)  # ruas berbatu, berumput, atau berpasir
+		var k := 0.25+hash2(i,202)*0.45
+		var tf := Transform3D(Basis(Vector3.UP,hash2(i,203)*TAU).scaled(Vector3.ONE*k),Vector3(p.x,hgt(p.x,p.y),p.y))
+		if section > 0.6: stones.append([tf,Color("77736a").darkened(hash2(i,204)*0.3)])
+		elif section < 0.42: grass_.append([tf.scaled_local(Vector3.ONE*2.2),Color.WHITE])
+		if i%47 == 0 and branch_dist(p) > 9.0:
+			boulders.append([tf.scaled_local(Vector3.ONE*(1.6/k*0.9)),Color("6c685e")]); block_rock(p,1.0)
+		if i%23 == 0:
+			for r in 3:
+				var dir_ := Basis(Vector3.UP,atan2(-out.x,-out.y)+(r-1)*0.5)
+				roots.append([Transform3D(dir_*Basis.from_scale(Vector3(0.16,0.12,2.6)),tf.origin+dir_.z*1.2+Vector3.UP*0.08),Color("4a3626")])
+	var m := StandardMaterial3D.new(); m.vertex_color_use_as_albedo = true; m.vertex_color_is_srgb = true
+	m.roughness = 0.6
+	batch(call("stone",4,0.4,0.55),m,stones,"clutter")
+	batch(call("stone",8,0.8,0.8),m,boulders,"detail")
+	batch(BoxMesh.new(),m,roots,"clutter")
+	batch(call("tuft",14,0.7,0.35,0.04,"3d5a22","9fb050",0.2),m,grass_,"clutter")
+
+func build_facilities() -> void:
+	var w := []; var glow := []
+	var put := func(x: float, z: float, o: Vector3, s: Vector3, c: String): part(w,Vector3(x,PAD_Y,z),0.0,o,s,c)
+	# jalan setapak parkir - gazebo - bangku
+	for i in 24: put.call(-6.0-i,62.0,Vector3(0,0.05,0),Vector3(0.85,0.08,1.6),"b0a793")
+	for i in 30: put.call(-25.0,65.0+i*1.8,Vector3(0,0.05,0),Vector3(1.6,0.08,1.55),"b0a793")
+	# warung: rak pajang, gelas, lampu gantung
+	for y in [1.1,1.7,2.3]:
+		put.call(-8.5,112.5,Vector3(0,y,0),Vector3(0.4,0.07,6.0),"72503a")
+		for i in 16: put.call(-8.5,109.8+i*0.36,Vector3(0,y+0.18,0),Vector3(0.18,0.28,0.18),["d9433a","f0b429","5aa05a","e8e2d0","327b91"][(i+int(y*3))%5])
+	for z in [103.0,108.0]:
+		for x in [-0.3,0.3]: put.call(-17+x,z,Vector3(0,0.86,0),Vector3(0.13,0.15,0.13),"f4f4ee")
+	for z in [109.5,112.5,115.5]: part(glow,Vector3(-12.6,PAD_Y,z),0.0,Vector3(0,2.45,0),Vector3(0.18,0.24,0.18),"ffc066")
+	# motor parkir
+	for i in 3:
+		var z := 61.0+i*2.2
+		for x in [-0.55,0.55]: put.call(1.6+x,z,Vector3(0,0.3,0),Vector3(0.5,0.5,0.14),"222222")
+		put.call(1.6,z,Vector3(0,0.62,0),Vector3(1.2,0.34,0.3),["c8382e","2f5c8a","333333"][i])
+		round_blocks.append([Vector2(1.6,z),0.7])
+	# papan informasi beratap
+	part(w,Vector3(1,PAD_Y,84),0.0,Vector3(0,2.1,0),Vector3(0.7,0.14,2.6),"8a3f2c")
+	sign_at(Vector3(0.6,PAD_Y+1.6,84),"DANAU RANAU\nGunung Seminung\ndi seberang danau")
+	# bingkai foto menghadap Seminung
+	for z in [-1.5,1.5]: put.call(-37,80,Vector3(0,1.2,z),Vector3(0.2,2.4,0.2),"72503a")
+	put.call(-37,80,Vector3(0,2.45,0),Vector3(0.22,0.22,3.3),"72503a")
+	put.call(-37,80,Vector3(0,0.06,0),Vector3(3.0,0.1,3.6),"83603f")
+	for z in [-1.5,1.5]: round_blocks.append([Vector2(-37,80+z),0.25])
+	# perahu tertambat di dermaga
+	for i in 2:
+		var at := Vector3(-70.0+i*14.0,-1.9,93.6)
+		part(w,at,0.0,Vector3(0,0.12,0),Vector3(3.6,0.35,1.2),"7a4a2c")
+		for z in [-0.62,0.62]: part(w,at,0.0,Vector3(0,0.34,z),Vector3(3.6,0.16,0.1),["c8382e","4f6fa8"][i])
+	var plain := StandardMaterial3D.new(); plain.vertex_color_use_as_albedo = true; plain.vertex_color_is_srgb = true; plain.roughness = 0.9
+	batch(BoxMesh.new(),plain,w,"detail"); batch(BoxMesh.new(),lamp_mat,glow,"detail")
