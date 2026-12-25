@@ -90,7 +90,7 @@ func bamboo() -> ArrayMesh:
 	var parts := []
 	for k in 8:
 		var base := Vector3(cos(k*2.4),0,sin(k*2.4))*(0.12+k*0.09)
-		var top := base*2.6+Vector3.UP*(5.0+game.hash2(k,7)*2.5)
+		var top: Vector3 = base*2.6+Vector3.UP*(5.0+game.hash2(k,7)*2.5)
 		parts.append(game.limb(base,top,0.09,["8a9a3c","a0a84a","70862f"][k%3]))
 		for n in 3:
 			var at := base.lerp(top,0.68+n*0.16)
