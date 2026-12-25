@@ -34,7 +34,7 @@ func chunk_arrays(h: PackedFloat32Array, x0: float, z0: float, s: int, drop: flo
 			var normal := Vector3(h[(gi-1)*33+gj]-h[(gi+1)*33+gj],15.0,h[gi*33+gj-1]-h[gi*33+gj+1]).normalized()
 			var c := Color("eef0f2") if y > 140 else Color("6d6a66") if y > 65 else Color("4c6136") if forest(x,z) else Color("b8933f")
 			if y < 65 and road_dist(x,z) < 11: c = c.lerp(Color("8a7350"),0.55)  # bahu jalan tanah
-			if y < 2 and Vector2(x,z).distance_to(LAKE) < 80: c = Color("a89a74")  # tepian pasir
+			if y < 2 and lake_d(Vector2(x,z)) < 80: c = Color("a89a74")  # tepian pasir
 			# versi jauh diturunkan dekat jalan supaya tidak menembus aspal
 			if s > 1 and road_dist(x,z) < 25: y -= 1.5
 			v.append(Vector3(x,y,z)); nm.append(normal); col.append(c.darkened(noise(x/11,z/11)*0.16))
@@ -89,7 +89,7 @@ func build_terrain() -> void:
 		for cz in 12:
 			chunk_queue.append(Vector2i(cx,cz))
 	chunk_queue.sort_custom(func(a, b): return chunk_dist(a) < chunk_dist(b))
-	while not chunk_queue.is_empty() and chunk_dist(chunk_queue[0]) < 320:
+	while not chunk_queue.is_empty() and chunk_dist(chunk_queue[0]) < 230:
 		var c: Vector2i = chunk_queue.pop_front()
 		build_chunk(c.x,c.y)
 
@@ -134,19 +134,28 @@ func build_world() -> void:
 	build_road()
 	build_lake()
 	build_terrain()
+	build_grass()
 	build_vegetation()
+
+func road_seg(st: SurfaceTool, a: float, b: float, ra: float, rb: float, dash: bool) -> void:
+	var pa := Vector3(cos(a)*ra,ry(a)+0.14,sin(a)*ra); var pb := Vector3(cos(b)*rb,ry(b)+0.14,sin(b)*rb)
+	var d := pb-pa
+	var side := Vector3(-d.z,0,d.x).normalized()
+	quad(st,pa-side*5.6,pa+side*5.6,pb-side*5.6,pb+side*5.6,Color("4a4745"))
+	if dash:
+		var up := Vector3.UP*0.02
+		quad(st,pa-side*0.1+up,pa+side*0.1+up,pb-side*0.1+up,pb+side*0.1+up,Color("d9c27a"))
 
 func build_road() -> void:
 	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	st.set_normal(Vector3.UP)
-	for i in 720:
-		var a := i*TAU/720.0; var b := (i+1)*TAU/720.0
-		var da := Vector3(cos(a),0,sin(a)); var db := Vector3(cos(b),0,sin(b))
-		var pa := da*rr(a)+Vector3.UP*(ry(a)+0.14); var pb := db*rr(b)+Vector3.UP*(ry(b)+0.14)
-		quad(st,pa-da*5.6,pa+da*5.6,pb-db*5.6,pb+db*5.6,Color("4a4745"))
-		if i%2 == 0:  # marka tengah
-			var up := Vector3.UP*0.02
-			quad(st,pa-da*0.1+up,pa+da*0.1+up,pb-db*0.1+up,pb+db*0.1+up,Color("d9c27a"))
+	for i in 960:
+		var a := i*TAU/960.0; var b := (i+1)*TAU/960.0
+		road_seg(st,a,b,rr(a),rr(b),i%2 == 0)
+		road_seg(st,a,b,r2(a),r2(b),i%2 == 0)
+	for s in SPOKES:
+		var from := rr(s); var step := (r2(s)-from)/40.0
+		for i in 40: road_seg(st,s,s,from+i*step,from+(i+1)*step,i%2 == 0)
 	inst(st.commit(),road_mat)
 
 func build_lake() -> void:
@@ -154,24 +163,37 @@ func build_lake() -> void:
 	sh.code = "shader_type spatial; render_mode cull_disabled; uniform vec3 sky_color : source_color = vec3(0.6,0.7,0.8); uniform float disc = 1.0; void fragment(){ if (disc > 0.5 && distance(UV,vec2(0.5)) > 0.5) discard; ALBEDO = mix(vec3(0.05,0.18,0.22),sky_color,0.45); ROUGHNESS = 0.15; METALLIC = 0.2; }"
 	water_mat.shader = sh
 	water_mat.set_shader_parameter("disc",1.0)
-	var plane := PlaneMesh.new(); plane.size = Vector2(130,130)
+	var plane := PlaneMesh.new(); plane.size = Vector2(200,390)
 	inst(plane,water_mat).position = Vector3(LAKE.x,-2.0,LAKE.y)
 
+func build_grass() -> void:
+	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for k in 5:
+		var x := cos(k*1.26)*0.25; var z := sin(k*1.26)*0.25
+		for v in [Vector3(x-0.04,0,z),Vector3(x+0.04,0,z),Vector3(x*2,0.5+k%3*0.12,z*2)]:
+			st.set_normal(Vector3.UP); st.add_vertex(v)
+	grass_mesh = st.commit()
+	var gsh := Shader.new(); gsh.code = "shader_type spatial;render_mode cull_disabled;uniform float fade = 48.0;void vertex(){VERTEX *= 1.0-smoothstep(fade*.65,fade,distance((MODEL_MATRIX*vec4(VERTEX,1.)).xyz,CAMERA_POSITION_WORLD));VERTEX.x+=sin(TIME*2.+MODEL_MATRIX[3].x+NODE_POSITION_WORLD.z+float(INSTANCE_ID))*.25*VERTEX.y*VERTEX.y;}void fragment(){ALBEDO=vec3(.34,.21,.035);EMISSION=vec3(.015,.009,0.);NORMAL=(VIEW_MATRIX*vec4(0.,1.,0.,0.)).xyz;}"
+	grass_mat.shader = gsh
+
 func build_vegetation() -> void:
+	await get_tree().process_frame
 	kinds = [tree_cone(),tree_round(),tree_palm()]
 	var cells := {}
 	for ix in range(-82,83):
+		gen_veg = (ix+82)/165.0
+		if ix%6 == 0: await get_tree().process_frame  # dicicil supaya game cepat terbuka
 		for iz in range(-82,83):
 			var x := ix*14.0+hash2(ix,iz)*10.0-5.0
 			var z := iz*14.0+hash2(iz,ix+7)*10.0-5.0
 			if Vector2(x,z).length() > 1150 or road_dist(x,z) < 11: continue
-			var shore := Vector2(x,z).distance_to(LAKE)
+			var shore := lake_d(Vector2(x,z))
 			if shore < 72: continue
 			if hash2(ix+31,iz+17) > (0.55 if forest(x,z) else 0.04): continue
 			if reserved(x,z,3.0): continue
 			var y := hgt(x,z)
-			if y > 100: continue
-			var kind := 2 if shore < 110 else 0 if forest(x,z) else 1
+			if y > 135: continue
+			var kind := 2 if shore < 110 else 0 if forest(x,z) or y > 45 else 1
 			var key := Vector3i(floori(x/150),floori(z/150),kind)
 			if not cells.has(key): cells[key] = []
 			var size := 0.8+hash2(ix,iz+3)*0.6
@@ -186,14 +208,8 @@ func build_vegetation() -> void:
 		far[k2].append_array(cells[key])
 	var cheap := solid_mesh([[cylinder(0,2.3,6.5,4),Vector3(0,3.6,0),"314f31"]])
 	tree_cells(far,func(_k): return cheap,"trees_far")
-	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for k in 5:
-		var x := cos(k*1.26)*0.25; var z := sin(k*1.26)*0.25
-		for v in [Vector3(x-0.04,0,z),Vector3(x+0.04,0,z),Vector3(x*2,0.5+k%3*0.12,z*2)]:
-			st.set_normal(Vector3.UP); st.add_vertex(v)
-	grass_mesh = st.commit()
-	var gsh := Shader.new(); gsh.code = "shader_type spatial;render_mode cull_disabled;uniform float fade = 48.0;void vertex(){VERTEX *= 1.0-smoothstep(fade*.65,fade,distance((MODEL_MATRIX*vec4(VERTEX,1.)).xyz,CAMERA_POSITION_WORLD));VERTEX.x+=sin(TIME*2.+MODEL_MATRIX[3].x+NODE_POSITION_WORLD.z+float(INSTANCE_ID))*.25*VERTEX.y*VERTEX.y;}void fragment(){ALBEDO=vec3(.34,.21,.035);EMISSION=vec3(.015,.009,0.);NORMAL=(VIEW_MATRIX*vec4(0.,1.,0.,0.)).xyz;}"
-	grass_mat.shader = gsh
+	if has_method("apply_quality"): call("apply_quality",get("level"))
+	gen_veg = 1.0
 
 func tree_cells(cells: Dictionary, mesh_for: Callable, group: String) -> void:
 	for key in cells:
@@ -223,7 +239,7 @@ func update_grass(at: Vector3) -> void:
 					for b in grass_n:
 						var gx := k.x*16+a*gap+hash2(k.x*20+a,k.y*20+b)*gap; var gz := k.y*16+b*gap+hash2(k.y*20+b,k.x*20+a)*gap
 						var p := Vector2(gx,gz)
-						if road_dist(gx,gz) <= 6.5 or p.distance_to(LAKE) <= 62 or (river and on_river(gx,gz)): continue
+						if road_dist(gx,gz) <= 6.5 or lake_d(p) <= 62 or (river and on_river(gx,gz)): continue
 						if near.any(func(s): return s["kind"] != "pole" and s["p"].distance_to(p) < (9.5 if s["kind"] == "spbu" else 4.0)): continue
 						list.append(Transform3D(Basis(Vector3.UP,hash2(a,b)*6),Vector3(gx,hgt(gx,gz),gz)))
 				var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = grass_mesh; mm.instance_count = list.size()

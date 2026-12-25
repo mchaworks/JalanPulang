@@ -87,7 +87,7 @@ func glow(color: String) -> StandardMaterial3D:
 
 func build_places() -> void:
 	var dir := (Vector2(602,0)-LAKE).normalized()
-	var c := LAKE+dir*65
+	var c := LAKE+dir*105
 	camp = Vector3(c.x,hgt(c.x,c.y),c.y)
 	var tent := PrismMesh.new(); tent.size = Vector3(2.6,1.6,2.8)
 	inst(tent,mat(Color("c1663d"))).position = camp+Vector3(3,0.8,1)
@@ -124,17 +124,8 @@ func toggle_room() -> void:
 	Ui.toggle(room_ui.panel)
 
 func intro() -> void:
-	var layer := CanvasLayer.new(); layer.layer = 10; add_child(layer)
-	var shade := ColorRect.new(); shade.color = Color("1c1410"); shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	layer.add_child(shade); shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var title := Label.new(); title.text = "Jalan Pulang"; title.add_theme_font_size_override("font_size",44)
-	title.add_theme_color_override("font_color",Ui.PAPER)
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER; title.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	shade.add_child(title); title.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	var t := shade.create_tween()
-	t.tween_interval(0.9)
-	t.tween_property(shade,"modulate:a",0.0,0.8)
-	t.tween_callback(layer.queue_free)
+	var s := preload("res://scripts/ui/splash.gd").new()
+	s.game = self; add_child(s)
 
 func here() -> Vector3:
 	return ppos if foot else pos

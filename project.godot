@@ -1,5 +1,7 @@
 config_version=5
 [application]
+boot_splash/show_image=false
+boot_splash/bg_color=Color(0.11,0.078,0.063,1)
 config/quit_on_go_back=false
 config/name="Jalan Pulang"
 run/main_scene="res://main.tscn"

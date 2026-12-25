@@ -9,5 +9,5 @@ var sun := DirectionalLight3D.new(); var env := Environment.new(); var sky := Pr
 var hud; var grass := {}; var grass_mesh: ArrayMesh; var mates := {}; var tick := 0.0
 var grass_r := 3; var grass_n := 20; var terrain_lod := 400.0; var fog_extra := 0.0
 var terrain_task := -1; var terrain_data := {}; var water_mat := ShaderMaterial.new(); var ground_mat: StandardMaterial3D; var road_mat: StandardMaterial3D; var grass_mat := ShaderMaterial.new(); var chunk_queue: Array[Vector2i] = []
-var trees := {}; var parts := {}; var engine: AudioStreamGeneratorPlayback; var phase := 0.0; var weather := 0
+var gen_veg := 0.0; var trees := {}; var parts := {}; var engine: AudioStreamGeneratorPlayback; var phase := 0.0; var weather := 0
 var net: Node; var players: Node3D; var voice: Node3D; var convoy: Node; var room_ui: CanvasLayer
