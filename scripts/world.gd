@@ -32,11 +32,11 @@ func chunk_arrays(h: PackedFloat32Array, x0: float, z0: float, s: int, drop: flo
 			var gi := i*s+1; var gj := j*s+1
 			var x := x0+i*s*7.5; var z := z0+j*s*7.5; var y := h[gi*33+gj]
 			var normal := Vector3(h[(gi-1)*33+gj]-h[(gi+1)*33+gj],15.0,h[gi*33+gj-1]-h[gi*33+gj+1]).normalized()
-			var c := Color("eef0f2") if y > 140 else Color("6d6a66") if y > 65 else Color("4c6136") if forest(x,z) else Color("b8933f")
+			var c := Color("eef0f2") if y > 140 else Color("6d6a66") if y > 65 else Color("4c6136") if forest(x,z) else Color("71893c")
 			if y < 65 and road_dist(x,z) < 11: c = c.lerp(Color("8a7350"),0.55)  # bahu jalan tanah
 			elif y < 65 and Vector2(x,z).distance_to(ZONES[3][1]) < 140: c = Color("8ba63a")
 			elif y < 65 and not forest(x,z) and noise(x/120+9,z/120+4) > 0.55: c = c.lerp(Color("7f9a3c"),0.7)
-			if y < 2 and lake_d(Vector2(x,z)) < 80: c = Color("a89a74")  # tepian pasir
+			if y < 2 and lake_d(Vector2(x,z)) < 80: c = Color("5f7a36")  # tepian danau berumput
 			if at_sea(x,z,20.0): c = Color("e8d5a4")  # pantai
 			if s == 1 and road_dist(x,z) < 12: y -= 0.4  # tanah tidak menembus aspal
 			# versi jauh diturunkan dekat jalan supaya tidak menembus aspal

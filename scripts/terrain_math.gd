@@ -14,6 +14,7 @@ func rr(a: float) -> float: return 600.0+140.0*sin(3*a)+60.0*sin(5*a)
 func ry(a: float) -> float: return 4.0*sin(2*a)+3.0
 
 const RIVER_A := 2.2
+const HILLS := [[Vector2(-470,-120),60.0,150.0],[Vector2(-420,330),45.0,130.0],[Vector2(330,-330),35.0,120.0]]
 const SPBU_A := 1.0
 var site_list := []; var site_grid := {}
 
@@ -163,12 +164,19 @@ func forest(x: float, z: float) -> bool:
 
 func hgt(x: float, z: float) -> float:
 	var r := Vector2(x,z).length(); var a := atan2(z,x)
-	var h := noise(x/130,z/130)*9+noise(x/23,z/23)*1.2-1+pow(noise(x/260+3,z/260),2.0)*14+smoothstep(1040.0,1330.0,r)*(90+noise(x/110,z/110)*240)
+	var h := noise(x/130,z/130)*3+noise(x/23,z/23)*0.6-0.5+smoothstep(1040.0,1330.0,r)*(130+noise(x/170,z/170)*260)
 	h = lerpf(0.8,h,smoothstep(90.0,180.0,lake_d(Vector2(x,z))))  # tepi danau landai
+	for m in HILLS:  # bukit hanya di titik tertentu: [posisi, tinggi, radius]
+		h += m[1]*(1.0-smoothstep(0.15,1.0,Vector2(x,z).distance_to(m[0])/m[2]))*(0.8+noise(x/40,z/40)*0.4)
 	for zone in ZONES:  # bentuk bukit dan padang
 		h = lerpf(zone[2],h,smoothstep(zone[3],zone[4],Vector2(x,z).distance_to(zone[1])))
 	var road := road_info(x,z)
-	h = lerpf(road.y,h,smoothstep(22.0,130.0,road.x))
+	h = lerpf(road.y,h,smoothstep(18.0,75.0,road.x))
+	# tebing hijau di sisi barat jalan danau: bukit di kiri, air di kanan
+	var lq := Vector2(x,z)-LAKE
+	var ld := lake_d(Vector2(x,z))
+	var west := smoothstep(0.7,0.95,-cos(atan2(lq.y/3.6,lq.x/2.2)))
+	h += 18.0*west*smoothstep(88.0,100.0,ld)*(1.0-smoothstep(112.0,145.0,ld))*smoothstep(10.0,22.0,road.x)
 	var bank := maxf(smoothstep(10.0,22.0,river_dist(x,z)),smoothstep(60.0,95.0,absf(r-rr(a))))
 	h = lerpf(ry(a)-5.0,h,bank)
 	h = lerpf(-4.0,h,smoothstep(38.0,70.0,lake_d(Vector2(x,z))))

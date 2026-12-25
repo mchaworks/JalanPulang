@@ -4,12 +4,12 @@ const DAY_STEP := 90.0  # detik per suasana
 # [tinggi matahari, arah, warna, energi, langit atas, cakrawala, kabut, ambient]
 const TIMES := [
 	[-12.0,80.0,"ffd9b0",0.55,"7d9ab8","e8d8c4",0.0045,0.6],
-	[-52.0,35.0,"fff2dc",0.95,"4f86c6","cfe0ea",0.0012,0.65],
+	[-52.0,35.0,"fff2dc",0.95,"2f74cc","bcdcf2",0.0012,0.65],
 	[-16.0,-40.0,"ffb466",0.9,"5a6fa8","f3a262",0.0022,0.55],
 	[-8.0,-75.0,"8c8fd0",0.3,"1d2450","6a5a86",0.0025,0.5],
 	[-40.0,20.0,"9db4ff",0.16,"050816","18203a",0.0022,0.35]]
 
-var day_t := 2.0*DAY_STEP  # mulai dari golden hour
+var day_t := 1.0*DAY_STEP  # mulai siang cerah
 var sky_t := 1.0
 var fireflies := CPUParticles3D.new()
 var lamp_mat := StandardMaterial3D.new()
@@ -163,6 +163,15 @@ func build_lakeside(boxes: Array) -> void:
 		part(boxes,base,h,Vector3(0,0.4,0),Vector3(0.14,0.8,0.14),"8f9498")
 		var mid := (p+q)*0.5
 		part(boxes,Vector3(mid.x,1.2,mid.y),h,Vector3(0,0.68,0),Vector3(0.07,0.24,p.distance_to(q)),"c4c9cc")
+	# semak rimbun di antara jalan dan air
+	var shrubs := []
+	for i in 520:
+		var p := lake_point(i*TAU/520.0+hash2(i,51)*0.01,75.0+hash2(i,52)*3.0)
+		if Geometry2D.get_closest_point_to_segment(p,LINK_A,LINK_B).distance_to(p) < 9.0 or branch_dist(p) < 9.0: continue
+		var k := 0.7+hash2(i,53)*1.3
+		part(shrubs,Vector3(p.x,hgt(p.x,p.y),p.y),hash2(i,54)*TAU,Vector3(0,k*0.3,0),Vector3(k*1.4,k,k*1.4),["3f6b2c","55802f","6d9438"][i%3])
+	var sm := StandardMaterial3D.new(); sm.vertex_color_use_as_albedo = true; sm.vertex_color_is_srgb = true; sm.roughness = 1.0
+	batch(ball(0.6,0.95),sm,shrubs,"clutter")
 	# cermin tikungan
 	for t in [0.5,2.0,3.6,5.2]:
 		var p := lake_point(t,LAKE_ROAD-3.6)
