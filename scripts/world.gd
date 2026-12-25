@@ -187,12 +187,12 @@ func side_at(p: PackedVector2Array, i: int) -> Vector2:
 	var d := (b-a).normalized()
 	return Vector2(-d.y,d.x)
 
-func crosses_other(grid: Dictionary, id: int, p: Vector2) -> bool:
+func crosses_other(grid: Dictionary, id: int, p: Vector2, jarak := 5.7) -> bool:
 	var c := Vector2i(floori(p.x/16),floori(p.y/16))
 	for i in range(-1,2):
 		for j in range(-1,2):
 			for s in grid.get(c+Vector2i(i,j),[]):
-				if s[0] != id and Geometry2D.get_closest_point_to_segment(p,s[1],s[2]).distance_to(p) < 5.7: return true
+				if s[0] != id and Geometry2D.get_closest_point_to_segment(p,s[1],s[2]).distance_to(p) < jarak: return true
 	return false
 
 # 0 aspal baru, 1 aspal lama, 2 tambalan, 3 retak, 4 beton, 5 tanah, 6 jalan desa (basah diatur cuaca)
@@ -239,7 +239,11 @@ func build_road() -> void:
 			strip.call(-w,0.0,0.0,base); strip.call(0.0,w,0.0,base)
 			var mid := (a+b)*0.5; var across := (s0+s1)*0.5
 			for side: float in [-1.0,1.0]:  # bahu kerikil, dan selokan di desa
-				if crosses_other(grid,id,mid+across*side*(w+0.7)): continue
+				if crosses_other(grid,id,mid+across*side*(w+0.7)) or crosses_other(grid,id,mid+across*side*(w+2.2),6.7):
+					# persimpangan: tanpa lereng dan selokan, tapi sudutnya tetap ditutup bahu rata
+					# (lebih rendah dari aspal, jadi tidak menimpa jalan yang memotong)
+					strip.call(side*w,side*(w+2.2),-0.04,Color("8a7b62"))
+					continue
 				strip.call(side*w,side*(w+1.1),-0.04,Color("8a7b62"))
 				if type != 6:  # lereng kerikil, supaya pinggir jalan tidak terlihat melayang
 					var e0: float = side*(w+1.1); var e1: float = side*(w+2.2)

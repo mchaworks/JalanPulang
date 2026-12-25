@@ -25,12 +25,16 @@ func build_area() -> void:
 	var b := []; var roof := []; var lamps := []
 	var put := func(x: float, z: float, o: Vector3, s: Vector3, c: String): part(b,Vector3(x,PAD_Y,z),0.0,o,s,c)
 	# parkir dan jalur ke dermaga
-	drape(b,Vector3(-2,PAD_Y,66),0.0,Vector3(0,0.03,0),Vector3(10,0.06,16),"8d877c")
+	drape(b,Vector3(-2,PAD_Y,66),0.0,Vector3(0,0.03,0),Vector3(10,0.06,16),"6e6a62")
 	for i in 7: drape(b,Vector3(-2,PAD_Y,59.5+i*2.2),0.0,Vector3(0,0.09,0),Vector3(4,0.02,0.1),"e8e2d0")
-	drape(b,Vector3(-17,PAD_Y,90),0.0,Vector3(0,0.04,0),Vector3(46,0.08,3),"a49c8d")
+	# jalur diteruskan sampai lereng bertemu papan dermaga, berapa pun bentuk tanahnya
+	var tepi := -40.0
+	while tepi > -60.0 and hgt(tepi,90.0) > DECK_Y: tepi -= 0.5
+	drape(b,Vector3((tepi+6.0)*0.5,PAD_Y,90),0.0,Vector3(0,0.02,0),Vector3(6.0-tepi,0.06,3),"827a6c")
 	# dermaga: papan, tiang, pagar satu sisi
 	for i in 38:
 		var x := DOCK.position.x+0.6+i*1.2
+		if hgt(x,90.0) > DECK_Y+0.1: continue  # terkubur: tiang jangan menyembul dari tanah
 		part(b,Vector3(x,DECK_Y-0.07,90),0.0,Vector3.ZERO,Vector3(1.12,0.14,3.2),"72503a" if i%2 == 0 else "83603f")
 		if i%3 == 0:
 			for z in [88.5,91.5]: part(b,Vector3(x,DECK_Y-1.3,z),0.0,Vector3.ZERO,Vector3(0.22,2.5,0.22),"4a3320")
@@ -198,8 +202,8 @@ func build_facilities() -> void:
 	var w := []; var glow := []
 	var put := func(x: float, z: float, o: Vector3, s: Vector3, c: String): part(w,Vector3(x,PAD_Y,z),0.0,o,s,c)
 	# jalan setapak parkir - gazebo - bangku
-	ribbon([Vector2(-5.5,62),Vector2(-29.5,62)],1.6,0.09,"b0a793")
-	ribbon([Vector2(-25,64),Vector2(-25,118)],1.6,0.09,"b0a793")
+	ribbon([Vector2(-6.9,62),Vector2(-29.5,62)],1.6,0.05,"8f8675")
+	ribbon([Vector2(-25,62),Vector2(-25,118)],1.6,0.05,"8f8675")
 	# warung: rak pajang, gelas, lampu gantung
 	for y in [1.1,1.7,2.3]:
 		put.call(-8.5,112.5,Vector3(0,y,0),Vector3(0.4,0.07,6.0),"72503a")
