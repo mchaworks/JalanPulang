@@ -21,8 +21,8 @@ func chunk_data(cx: int, cz: int) -> Dictionary:
 	var h := PackedFloat32Array(); h.resize(33*33)
 	var x0 := -1350.0+cx*225; var z0 := -1350.0+cz*225
 	for i in 33:
-		for j in 33: h[i*33+j] = hgt(x0+(i-1)*7.5,z0+(j-1)*7.5)
-	return {"near":chunk_arrays(h,x0,z0,1,6.0),"far":chunk_arrays(h,x0,z0,3,14.0)}
+		for j in 33: h[i*33+j] = hgt_raw(x0+(i-1)*7.5,z0+(j-1)*7.5)
+	return {"near":chunk_arrays(h,x0,z0,1,6.0),"far":chunk_arrays(h,x0,z0,2,10.0)}
 
 func chunk_arrays(h: PackedFloat32Array, x0: float, z0: float, s: int, drop: float) -> Array:
 	var n := 30/s+1
@@ -42,7 +42,7 @@ func chunk_arrays(h: PackedFloat32Array, x0: float, z0: float, s: int, drop: flo
 			if at_sea(x,z,20.0): c = Color("e8d5a4")  # pantai
 			if s == 1 and road_dist(x,z) < 12: y -= 0.4  # tanah tidak menembus aspal
 			# versi jauh diturunkan dekat jalan supaya tidak menembus aspal
-			if s > 1 and road_dist(x,z) < 40: y -= 2.0
+			if s > 1 and road_dist(x,z) < 22: y -= 1.0
 			v.append(Vector3(x,y,z)); nm.append(normal); col.append(c.darkened(noise(x/11,z/11)*0.16))
 	for i in n-1:
 		for j in n-1:
@@ -234,6 +234,9 @@ func build_road() -> void:
 			for side: float in [-1.0,1.0]:  # bahu kerikil, dan selokan di desa
 				if crosses_other(grid,id,mid+across*side*(w+0.7)): continue
 				strip.call(side*w,side*(w+1.1),-0.04,Color("8a7b62"))
+				if type != 6:  # lereng kerikil, supaya pinggir jalan tidak terlihat melayang
+					var e0: float = side*(w+1.1); var e1: float = side*(w+2.2)
+					quad(st,road_v(a+s0*e0,-0.04),road_v(a+s0*e1,-0.65),road_v(b+s1*e0,-0.04),road_v(b+s1*e1,-0.65),Color("77694f"))
 				if type == 6:
 					strip.call(side*(w+1.1),side*(w+1.35),0.02,Color("b4b0a6"))
 					strip.call(side*(w+1.35),side*(w+1.85),-0.09,Color("3c4038"))
@@ -352,12 +355,13 @@ func build_vegetation() -> void:
 			if not cells.has(key): cells[key] = []
 			var size := 0.8+hash2(ix,iz+3)*0.6
 			var basis_t := Basis(Vector3.UP,hash2(ix+5,iz)*TAU).scaled(Vector3.ONE*size)
-			cells[key].append(Transform3D(basis_t,Vector3(x,y-0.2,z)))
+			cells[key].append(Transform3D(basis_t,Vector3(x,footing(x,z,0.4*size)-0.15,z)))
 			trees[Vector2i(floori(x/4),floori(z/4))] = Vector2(x,z)
 	tree_cells(cells,func(key): return kinds[key.z],"trees_near")
-	var cheap := [solid_mesh([[cylinder(0,2.3,6.5,4),Vector3(0,5.0,0),"2d4a33"]]),
-		solid_mesh([[cylinder(0.3,0.35,3.4,3),Vector3(0,1.7,0),"5a4330"],[ball(2.5,3.8),Vector3(0,4.8,0),"4d6b32"]]),
-		solid_mesh([[cylinder(0.2,0.3,6,3),Vector3(0,3,0),"7a6247"],[cylinder(0.3,2.8,0.9,5),Vector3(0,6,0),"3f7a34"]])]
+	# batang pohon jauh diteruskan ke bawah: tanah versi jauh lebih kasar, dan cemara tidak boleh melayang
+	var cheap := [solid_mesh([[cylinder(0.3,0.35,4.5,3),Vector3(0,0.0,0),"4f3a2a"],[cylinder(0,2.3,6.5,4),Vector3(0,5.0,0),"2d4a33"]]),
+		solid_mesh([[cylinder(0.3,0.35,5.6,3),Vector3(0,0.6,0),"5a4330"],[ball(2.5,3.8),Vector3(0,4.8,0),"4d6b32"]]),
+		solid_mesh([[cylinder(0.2,0.3,8.2,3),Vector3(0,1.9,0),"7a6247"],[cylinder(0.3,2.8,0.9,5),Vector3(0,6,0),"3f7a34"]])]
 	tree_cells(cells,func(key): return cheap[key.z/3],"trees_far")
 	await call("build_undergrowth")
 	if get("stats") != null: call("apply_quality",get("level"))

@@ -112,6 +112,7 @@ func apply_quality(v: int) -> void:
 func reach_group(group: String, far: float) -> void:
 	for node: GeometryInstance3D in get_tree().get_nodes_in_group(group):
 		node.visibility_range_end = far+float(node.get_meta("r",0.0))
+		node.visibility_range_end_margin = 12.0  # tidak kedip hilang-muncul di batas jarak
 
 func settings(dt: float) -> void:
 	# resolusi dinamis: fps turun -> resolusi 3D turun, fitur tidak dipangkas

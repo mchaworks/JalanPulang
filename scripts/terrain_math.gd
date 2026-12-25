@@ -190,7 +190,46 @@ func forest(x: float, z: float) -> bool:
 	if p.distance_to(ZONES[3][1]) < 140.0: return false
 	return (x < -40 and z < 0) or p.distance_to(ZONES[2][1]) < 130.0 or noise(x/90+7,z/90) > 0.72
 
+# Tanah yang digambar cuma punya titik tiap 7,5 m. Semua benda harus berdiri di segitiga yang
+# digambar itu, bukan di rumus aslinya, supaya tidak ngambang atau tenggelam.
+const MESH_STEP := 7.5
+const MESH_X0 := -1350.0
+var mesh_cache := {}
+var mesh_lock := Mutex.new()  # rumput dihitung di thread lain
+
+func mesh_vertex(i: int, j: int) -> float:
+	var key := Vector2i(i,j)
+	mesh_lock.lock()
+	var found: Variant = mesh_cache.get(key)
+	mesh_lock.unlock()
+	if found != null: return float(found)
+	var x := MESH_X0+i*MESH_STEP; var z := MESH_X0+j*MESH_STEP
+	var y: float = hgt_raw(x,z)
+	if road_dist(x,z) < 12.0: y -= 0.4  # sama dengan chunk_arrays
+	mesh_lock.lock(); mesh_cache[key] = y; mesh_lock.unlock()
+	return y
+
+func mesh_height(x: float, z: float) -> float:
+	var gx: float = (x-MESH_X0)/MESH_STEP; var gz: float = (z-MESH_X0)/MESH_STEP
+	if gx < 0.0 or gz < 0.0 or gx >= 360.0 or gz >= 360.0: return hgt_raw(x,z)
+	var i := int(gx); var j := int(gz)
+	var u: float = gx-i; var v: float = gz-j
+	if u+v <= 1.0:
+		var h0: float = mesh_vertex(i,j)
+		return h0+(mesh_vertex(i+1,j)-h0)*u+(mesh_vertex(i,j+1)-h0)*v
+	var h1: float = mesh_vertex(i+1,j+1)
+	return h1+(mesh_vertex(i,j+1)-h1)*(1.0-u)+(mesh_vertex(i+1,j)-h1)*(1.0-v)
+
+# tinggi tempat benda berdiri
 func hgt(x: float, z: float) -> float:
+	var road := road_info(x,z)
+	return road.y if road.x < 6.0 else mesh_height(x,z)
+
+# titik terendah di bawah benda lebar, supaya sisi bawah lereng tidak menggantung
+func footing(x: float, z: float, r: float) -> float:
+	return minf(hgt(x,z),minf(minf(hgt(x-r,z),hgt(x+r,z)),minf(hgt(x,z-r),hgt(x,z+r))))
+
+func hgt_raw(x: float, z: float) -> float:
 	var r := Vector2(x,z).length(); var a := atan2(z,x)
 	var h := noise(x/130,z/130)*3+noise(x/23,z/23)*0.6-0.5+smoothstep(1040.0,1330.0,r)*(130+noise(x/170,z/170)*260)
 	h = lerpf(0.8,h,smoothstep(90.0,180.0,lake_d(Vector2(x,z))))  # tepi danau landai
@@ -221,7 +260,8 @@ func hgt(x: float, z: float) -> float:
 
 func ground(x: float, z: float) -> float:
 	var road := road_info(x,z)
-	var g: float = road.y+0.14 if road.x < 6 else hgt(x,z)
+	var g: float = road.y+0.14
+	if road.x >= 6.0: g = lerpf(g,hgt(x,z),smoothstep(6.0,8.0,road.x))  # turun dari aspal tanpa anak tangga
 	for d in decks:
 		var p := Vector2(x,z)
 		if Geometry2D.get_closest_point_to_segment(p,d[0],d[1]).distance_to(p) < d[2]: g = maxf(g,d[3])

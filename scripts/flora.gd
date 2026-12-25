@@ -117,6 +117,15 @@ func stone(seed_: int, jag: float, tall: float) -> ArrayMesh:
 	st.generate_normals()
 	return st.commit()
 
+func tree_near(p: Vector2, r: float) -> bool:
+	var reach := ceili(r/4.0)
+	var c := Vector2i(floori(p.x/4),floori(p.y/4))
+	for i in range(-reach,reach+1):
+		for j in range(-reach,reach+1):
+			var key := c+Vector2i(i,j)
+			if trees.has(key) and p.distance_to(trees[key]) < r: return true
+	return false
+
 func build_undergrowth() -> void:
 	# nama: [mesh, warna instance]
 	var lib := {
@@ -146,11 +155,14 @@ func build_undergrowth() -> void:
 			var rocky := kind in ["batu","landmark","gunung"]
 			var r := size*(0.8 if rocky else 0.4)
 			if not can_place(x,z,r if kind != "landmark" else r+5.0,1.2 if rocky else 0.6): continue
+			# batu tidak boleh menembus batang pohon
+			if rocky and tree_near(Vector2(x,z),size*0.7+0.4): continue
+			var base_y: float = footing(x,z,size*0.5)-0.2*size if rocky or kind == "tepi" else y-0.05
 			if (rocky and size > 0.95): block_rock(Vector2(x,z),size*0.6)
 			var key := [kind,floori(x/150),floori(z/150)]
 			if not cells.has(key): cells[key] = []
 			var basis_t := Basis(Vector3.UP,pick*TAU*7.0).scaled(Vector3.ONE*size)
-			cells[key].append(Transform3D(basis_t,Vector3(x,y-(0.2*size if rocky or kind == "tepi" else 0.05),z)))
+			cells[key].append(Transform3D(basis_t,Vector3(x,base_y,z)))
 	# rumpun rapat tepi jalan: berkelompok, ada celah pandang
 	for path: PackedVector2Array in road_net():
 		for i in path.size()-1:
