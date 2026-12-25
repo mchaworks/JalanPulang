@@ -17,12 +17,28 @@ const RIVER_A := 2.2
 const SPBU_A := 1.0
 var site_list := []; var site_grid := {}
 
+const SPOKES := [0.45,1.75,3.45,5.15]  # jalan penghubung ke lingkar luar
+# [sudut, setengah jumlah kolom rumah]; 4 = kota, 2 = desa
+const VILLAGES := [[0.15,2],[0.95,4],[1.5,2],[2.75,2],[3.15,2],[3.9,4],[4.55,2],[5.65,4]]
+
+func r2(a: float) -> float: return 920.0+40.0*sin(4*a+1.0)
+
+func lake_d(p: Vector2) -> float:  # danau memanjang
+	var q := p-LAKE
+	return Vector2(q.x/1.5,q.y/3.0).length()
+
+func on_spoke(a: float, r: float, w: float) -> bool:
+	for s in SPOKES:
+		if absf(wrapf(a-s,-PI,PI))*r < w: return true
+	return false
+
 func river_dist(x: float, z: float) -> float:  # jarak menyamping dari garis sungai
 	return absf(wrapf(atan2(z,x)-RIVER_A,-PI,PI))*Vector2(x,z).length()
 func on_river(x: float, z: float) -> bool:
 	return river_dist(x,z) < 22 and absf(Vector2(x,z).length()-rr(atan2(z,x))) < 95
 
 func add_site(a: float, off: float, kind: String, idx: int) -> void:
+	if (kind == "house" or kind == "pole") and off > 0 and on_spoke(a,rr(a)+off,9.0): return
 	var p := Vector2(cos(a),sin(a))*(rr(a)+off)
 	var q := Vector2(cos(a+0.01),sin(a+0.01))*(rr(a+0.01)+off)
 	var s := {"p":p,"h":atan2(q.x-p.x,q.y-p.y),"a":a,"off":off,"kind":kind,"i":idx}
@@ -40,11 +56,24 @@ func sites() -> Array:
 		var a := 0.03+i*TAU/36.0
 		var off := -9.0 if i%2 == 0 else 9.0
 		if absf(wrapf(a-RIVER_A,-PI,PI))*rr(a) < 60 or absf(wrapf(a-SPBU_A,-PI,PI))*rr(a) < 30: continue
-		if (Vector2(cos(a),sin(a))*(rr(a)+off)).distance_to(LAKE) < 75: continue
+		if lake_d((Vector2(cos(a),sin(a))*(rr(a)+off))) < 75: continue
 		add_site(a,off,"house",i)
 	add_site(SPBU_A,14.0,"spbu",0)
 	var spots := [[0.6,60.0],[1.7,-80.0],[3.6,90.0],[5.1,-70.0]]
 	for i in spots.size(): add_site(spots[i][0],spots[i][1],"spot",i)
+	var n := 200
+	for v in VILLAGES:
+		var mid: float = v[0]
+		var half: int = v[1]
+		add_site(mid,r2(mid)+14.0-rr(mid),"air",n)
+		for k in range(-half,half+1):
+			if k == 0: continue
+			var a := mid+k*9.0/r2(mid)
+			for side in [-21.0,-11.0,11.0,21.0]:
+				if half < 4 and absf(side) > 15: continue
+				n += 1
+				add_site(a,r2(a)+side-rr(a),"house",n)
+				site_list[-1]["side"] = side
 	return site_list
 
 func near_sites(x: float, z: float) -> Array:
@@ -80,17 +109,23 @@ func solid(p: Vector2) -> bool:
 			if absf(l.x) < 0.6 and absf(absf(l.y)-2.0) < 0.7: return true
 	return false
 
-func road_dist(x: float, z: float) -> float: return absf(Vector2(x,z).length()-rr(atan2(z,x)))
+func road_dist(x: float, z: float) -> float:
+	var r := Vector2(x,z).length(); var a := atan2(z,x)
+	var inner := rr(a); var outer := r2(a)
+	var d := minf(absf(r-inner),absf(r-outer))
+	if r > inner and r < outer:
+		for s in SPOKES: d = minf(d,absf(wrapf(a-s,-PI,PI))*r)
+	return d
 
 func forest(x: float, z: float) -> bool: return (x < -40 and z < 0) or noise(x/90+7,z/90) > 0.72
 
 func hgt(x: float, z: float) -> float:
 	var r := Vector2(x,z).length(); var a := atan2(z,x)
-	var h := noise(x/130,z/130)*30+noise(x/23,z/23)*3-4+smoothstep(950.0,1250.0,r)*(60+noise(x/110,z/110)*150)
-	h = lerpf(ry(a),h,smoothstep(14.0,55.0,absf(r-rr(a))))
+	var h := noise(x/130,z/130)*30+noise(x/23,z/23)*3-4+pow(noise(x/260+3,z/260),2.0)*60+smoothstep(1040.0,1330.0,r)*(90+noise(x/110,z/110)*240)
+	h = lerpf(ry(a),h,smoothstep(14.0,55.0,road_dist(x,z)))
 	var bank := maxf(smoothstep(10.0,22.0,river_dist(x,z)),smoothstep(60.0,95.0,absf(r-rr(a))))
 	h = lerpf(ry(a)-5.0,h,bank)
-	return lerpf(-4.0,h,smoothstep(38.0,70.0,Vector2(x,z).distance_to(LAKE)))
+	return lerpf(-4.0,h,smoothstep(38.0,70.0,lake_d(Vector2(x,z))))
 
 func ground(x: float, z: float) -> float:
 	return ry(atan2(z,x))+0.14 if road_dist(x,z) < 6 else hgt(x,z)

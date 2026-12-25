@@ -1,0 +1,19 @@
+name: Cek
+on: [push, workflow_dispatch]
+jobs:
+  cek:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cek tiap script
+        run: |
+          curl -sSLf -o /tmp/g.zip https://github.com/godotengine/godot/releases/download/4.5-stable/Godot_v4.5-stable_linux.x86_64.zip
+          unzip -q /tmp/g.zip -d /tmp
+          G=/tmp/Godot_v4.5-stable_linux.x86_64
+          timeout 200 $G --headless --import >/dev/null 2>&1 || true
+          gagal=0
+          for f in scripts/game_state.gd scripts/terrain_math.gd scripts/world.gd scripts/controls.gd scripts/scenery.gd scripts/social.gd scripts/view.gd scripts/settings.gd main.gd hud.gd scripts/ui/*.gd scripts/net/*.gd scripts/spion.gd; do
+            out=$(timeout 60 $G --headless --check-only -s res://$f 2>&1) || true
+            if echo "$out" | grep -q "SCRIPT ERROR"; then echo "CEK $f"; echo "$out" | grep -A2 "SCRIPT ERROR"; gagal=1; fi
+          done
+          exit $gagal

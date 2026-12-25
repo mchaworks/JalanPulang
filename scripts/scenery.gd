@@ -34,7 +34,7 @@ func batch(mesh: Mesh, m: Material, list: Array, group := "detail") -> void:
 	var sectors := {}
 	for e in list:
 		var o: Vector3 = e[0].origin
-		var k := floori((atan2(o.z,o.x)+PI)/(TAU/8))
+		var k := floori((atan2(o.z,o.x)+PI)/(TAU/24))
 		if not sectors.has(k): sectors[k] = []
 		sectors[k].append(e)
 	for k in sectors: batch_one(mesh,m,sectors[k],group)
@@ -63,7 +63,7 @@ func build_roadside() -> void:
 			for face in [-1.78,1.78]:
 				for z in [-1.2,1.2]:
 					part(lamps,p,h,Vector3(face,1.4,z),Vector3(0.05,0.8,0.9),"ffd27a")
-			var front := -1.0 if site["off"] > 0 else 1.0
+			var front := -1.0 if site.get("side",site["off"]) > 0 else 1.0
 			part(boxes,p,h,Vector3(front*1.77,0.85,0),Vector3(0.08,1.75,0.85),"5b3b25")  # pintu
 			for face in [-1.79,1.79]:
 				for z in [-1.2,1.2]:
@@ -89,6 +89,7 @@ func build_roadside() -> void:
 			for z in [-2.0,2.0]:
 				part(boxes,p,h,Vector3(0,0.9,z),Vector3(0.6,1.5,0.9),"c84632")
 	build_story(boxes,lamps)
+	build_villages(boxes,lamps)
 	build_bridge(boxes)
 	build_wires(tops)
 	var plain := StandardMaterial3D.new(); plain.vertex_color_use_as_albedo = true; plain.roughness = 0.95
@@ -129,13 +130,102 @@ func build_story(boxes: Array, lamps: Array) -> void:
 		var a := hash2(i,11)*TAU
 		var off := (7.0+hash2(i,12)*9.0)*(1.0 if hash2(i,13) > 0.5 else -1.0)
 		var p := road_point(a,off)
-		if reserved(p.x,p.z,1.5) or Vector2(p.x,p.z).distance_to(LAKE) < 62: continue
+		if reserved(p.x,p.z,1.5) or lake_d(Vector2(p.x,p.z)) < 62: continue
 		var k := 0.3+hash2(i,14)*0.7
 		if i%3 == 0: part(rocks,p,a,Vector3(0,0.1,0),Vector3(k,k*0.6,k*0.8),"7d776c")
 		else: part(bushes,p,a,Vector3(0,k*0.35,0),Vector3(k*1.3,k,k*1.3),["55702f","6c8236","8a8a3a"][i%3])
 	var plain := StandardMaterial3D.new(); plain.vertex_color_use_as_albedo = true; plain.vertex_color_is_srgb = true; plain.roughness = 1.0
 	var low := SphereMesh.new(); low.radius = 0.7; low.height = 1.4; low.radial_segments = 6; low.rings = 2
 	batch(low,plain,rocks,"clutter"); batch(low,plain,bushes,"clutter")
+
+func build_villages(boxes: Array, lamps: Array) -> void:
+	var people := []
+	build_extras(boxes,lamps,people)
+	var n := 0
+	for v in VILLAGES:
+		var mid: float = v[0]
+		var half: int = v[1]
+		var town := half == 4
+		fountain(road_point(mid,r2(mid)+14.0-rr(mid)))
+		sign_at(road_point(mid-0.05,r2(mid)-7.0-rr(mid))+Vector3.UP*3.0,"Kota" if town else "Desa")
+		for k in 30 if town else 14:
+			n += 1
+			var a := mid+(hash2(n,1)-0.5)*half*18.0/r2(mid)
+			var p := road_point(a,r2(a)+(7.0 if n%2 == 0 else -7.0)-rr(a))
+			var shirt: String = ["c94f4f","4f6fa8","d9a53f","5a8a5a","e8e2d0"][n%5]
+			for x in [-0.11,0.11]:
+				part(people,p,a,Vector3(x,0.4,0),Vector3(0.16,0.8,0.18),"33333a")
+				part(people,p,a,Vector3(x*2.8,1.08,0),Vector3(0.11,0.6,0.14),shirt)
+			part(people,p,a,Vector3(0,1.8,-0.02),Vector3(0.31,0.1,0.31),"241a14")
+			part(people,p,a,Vector3(0,1.1,0),Vector3(0.45,0.65,0.28),shirt)
+			part(people,p,a,Vector3(0,1.62,0),Vector3(0.28,0.3,0.28),"c99a76")
+		if town:  # deretan ruko bertingkat di belakang rumah
+			for k in range(-4,5):
+				var a := mid+k*10.0/r2(mid)
+				var off := r2(a)+33.0-rr(a)
+				if on_spoke(a,rr(a)+off,9.0): continue
+				var p := road_point(a,off)
+				var high := 6.0+hash2(k,half+n)*5.0
+				part(boxes,p,-a,Vector3(0,high*0.5,0),Vector3(6,high,7),["d8cdb4","b9794a","8fa9b5","c9a39a"][posmod(k,4)])
+				part(boxes,p,-a,Vector3(0,high+0.2,0),Vector3(6.6,0.4,7.6),"6b3a2c")
+				for y in range(2,int(high),3): part(boxes,p,-a,Vector3(-3.05,y,0),Vector3(0.1,1.2,5),"2c3e50")
+		# air mancur di tengah jalan antar desa
+		var between := mid+0.3
+		fountain(road_point(between,r2(between)+13.0-rr(between)))
+	var m := StandardMaterial3D.new(); m.vertex_color_use_as_albedo = true; m.vertex_color_is_srgb = true
+	batch(BoxMesh.new(),m,people,"clutter")
+
+func build_extras(boxes: Array, lamps: Array, small: Array) -> void:
+	# lampu jalan di lingkar luar
+	for i in 96:
+		var a := i*TAU/96.0
+		var p := road_point(a,r2(a)+6.4-rr(a))
+		part(boxes,p,-a,Vector3(0,2.1,0),Vector3(0.14,4.2,0.14),"3d3a36")
+		part(boxes,p,-a,Vector3(-0.5,4.15,0),Vector3(1.1,0.1,0.1),"3d3a36")
+		part(lamps,p,-a,Vector3(-1.0,4.0,0),Vector3(0.35,0.2,0.3),"ffd27a")
+	for v in VILLAGES:
+		var mid: float = v[0]
+		var half: int = v[1]
+		# pagar bambu di tepi jalan
+		for k in range(-half*5,half*5+1):
+			var a := mid+k*1.8/r2(mid)
+			for side in [-8.0,8.0]:
+				if absi(k) < 4 or on_spoke(a,r2(a)+side,7.0): continue
+				var p := road_point(a,r2(a)+side-rr(a))
+				part(small,p,-a,Vector3(0,0.45,0),Vector3(0.1,0.9,0.1),"b49a62")
+				part(small,p,-a,Vector3(0,0.65,0),Vector3(0.06,0.08,1.8),"c8ad72")
+		# sawah di belakang desa
+		for i in range(-3,4):
+			for j in 3:
+				var a := mid+i*9.0/r2(mid)
+				var off := r2(a)-36.0-j*9.0
+				if on_spoke(a,off,10.0): continue
+				var p := road_point(a,off-rr(a))
+				part(small,p,-a,Vector3(0,0.0,0),Vector3(8.4,0.3,8.4),"6b5a3a")
+				for x in range(-3,4):
+					for z in range(-3,4):
+						part(small,p,-a,Vector3(x*1.1,0.4,z*1.1),Vector3(0.22,0.5,0.22),"b7c24a" if j == 1 else "6f9a3c")
+	# perahu di danau
+	for i in 7:
+		var at := Vector3(LAKE.x+(hash2(i,3)-0.5)*100.0,-1.9,LAKE.y+(hash2(i,4)-0.5)*230.0)
+		var h := hash2(i,5)*TAU
+		part(boxes,at,h,Vector3(0,0.15,0),Vector3(1.3,0.45,4.2),"7a4a2c")
+		part(boxes,at,h,Vector3(0,0.45,0),Vector3(1.45,0.12,4.4),["c8382e","e0a82e","4f6fa8"][i%3])
+
+func fountain(at: Vector3) -> void:
+	var stone := mat(Color("b8b0a0"))
+	for d in [[4.0,0.7,0.35],[0.5,2.4,1.2],[1.4,0.3,2.3]]:  # radius, tinggi, posisi y
+		var o := inst(cylinder(d[0],d[0],d[1],12),stone)
+		o.position = at+Vector3.UP*d[2]; o.visibility_range_end = 250.0
+	var pool := inst(cylinder(3.6,3.6,0.1,12),mat(Color("4fa8c8")))
+	pool.position = at+Vector3.UP*0.72; pool.visibility_range_end = 250.0
+	var jet := CPUParticles3D.new()
+	var drop := BoxMesh.new(); drop.size = Vector3.ONE*0.12; drop.material = mat(Color("d8f2ff"))
+	jet.mesh = drop; jet.amount = 60; jet.lifetime = 1.1
+	jet.direction = Vector3.UP; jet.spread = 18.0
+	jet.initial_velocity_min = 4.0; jet.initial_velocity_max = 5.5
+	jet.position = at+Vector3.UP*2.5; jet.visibility_range_end = 150.0
+	add_child(jet)
 
 func build_bridge(boxes: Array) -> void:
 	var step := 3.0/rr(RIVER_A)
@@ -206,7 +296,7 @@ func scenery_start() -> void:
 	var fm := BoxMesh.new(); fm.size = Vector3.ONE*0.05
 	var glow_m := StandardMaterial3D.new(); glow_m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; glow_m.albedo_color = Color("e8ff7a")
 	fm.material = glow_m; fireflies.mesh = fm; fireflies.emitting = false; add_child(fireflies)
-	var d := (Vector2(602,0)-LAKE).normalized(); var c := LAKE+d*68
+	var d := (Vector2(602,0)-LAKE).normalized(); var c := LAKE+d*108
 	fireflies.position = Vector3(c.x,hgt(c.x,c.y)+1.3,c.y)
 	scenery(0)
 

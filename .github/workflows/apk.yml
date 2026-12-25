@@ -31,7 +31,8 @@ jobs:
             EXTRA=--install-android-build-template
           fi
           $G --headless --import || true  # editor headless bisa crash saat keluar dengan GDExtension
-          $G --headless $EXTRA --export-debug "${{ matrix.preset }}" $PWD/${{ matrix.file }} || true
+          $G --headless $EXTRA --export-debug "${{ matrix.preset }}" $PWD/${{ matrix.file }} 2>&1 | tee log.txt || true
+          if grep -A3 "SCRIPT ERROR" log.txt; then exit 1; fi
           test -f ${{ matrix.file }}
       - uses: actions/upload-artifact@v4
         with: {name: "JalanPulang-${{ matrix.nama }}", path: "${{ matrix.file }}"}

@@ -21,7 +21,7 @@ func drive(dt: float) -> void:
 	var kx: float = hud.stick.x if on else 0.0
 	var gas: bool = on and hud.held("gas"); var brk: bool = on and hud.held("rem"); var rear: bool = on and hud.held("blk")
 	var inp := -(0.45*kx+0.55*kx*kx*kx)
-	if on and assist and absf(kx) < 0.12 and d < 14 and sp > 3:
+	if on and assist and absf(kx) < 0.12 and absf(Vector2(pos.x,pos.z).length()-rr(atan2(pos.z,pos.x))) < 14 and sp > 3:
 		var a := atan2(pos.z,pos.x)
 		var dir := signf(fwd.y*cos(a)-fwd.x*sin(a))
 		var q := a+dir*(8+sp*0.7)/rr(a)
@@ -57,7 +57,7 @@ func drive(dt: float) -> void:
 	vel = Vector2(sin(yaw),cos(yaw))*vf+Vector2(cos(yaw),-sin(yaw))*vs
 	var n := Vector2(pos.x,pos.z)+vel*dt
 	var cell := Vector2i(floori(n.x/4),floori(n.y/4))
-	var hit := n.length() > 1150 or n.distance_to(LAKE) < 56 or (trees.has(cell) and n.distance_to(trees[cell]) < 1.0) or (solid(n) and not solid(Vector2(pos.x,pos.z)))
+	var hit := n.length() > 1150 or lake_d(n) < 56 or (trees.has(cell) and n.distance_to(trees[cell]) < 1.0) or (solid(n) and not solid(Vector2(pos.x,pos.z)))
 	if (hit and sp > 18) or pit > 1.15:
 		fallen = true; foot = true; pit = 0; pw = 0; pyaw = yaw
 		ppos = pos+Vector3(sin(yaw),0,cos(yaw))*(-3.0 if hit else 3.0); vel *= 0.2

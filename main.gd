@@ -16,7 +16,7 @@ func _ready() -> void:
 	ped = load("res://orang.glb").instantiate(); add_child(ped)
 	Merge.optimize(ped,"orang")
 	cam.fov = 72; cam.far = 2500; add_child(cam); cam.current = true
-	for i in 30: update_grass(ppos)
+	for i in 8: update_grass(ppos)
 	hud = load("res://hud.gd").new(); hud.game = self
 	var layer := CanvasLayer.new(); add_child(layer); layer.add_child(hud)
 	var gen := AudioStreamGenerator.new(); gen.mix_rate = 22050; gen.buffer_length = 0.1
