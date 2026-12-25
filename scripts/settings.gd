@@ -4,9 +4,9 @@ const Shell := preload("res://scripts/ui/shell.gd")
 # skala 3D, bayangan, jarak pandang, radius rumput, kepadatan rumput, pohon detail, pohon jauh,
 # LOD tanah, hiasan, tetes hujan, batas fps, kabut tambahan
 const QUALITY := [
-	[0.75,18.0,900.0,2,11,170.0,600.0,300.0,500.0,200,30,0.001],
-	[0.8,30.0,1500.0,2,14,220.0,800.0,400.0,700.0,250,60,0.0004],
-	[1.0,45.0,2500.0,3,20,320.0,0.0,600.0,0.0,450,60,0.0]]
+	[0.75,18.0,900.0,2,9,140.0,450.0,260.0,350.0,150,30,0.001],
+	[0.8,25.0,1500.0,2,12,180.0,600.0,350.0,500.0,220,60,0.0004],
+	[1.0,40.0,2500.0,3,18,280.0,1000.0,500.0,900.0,400,60,0.0]]
 var level := 1; var slow_t := 0.0; var stats: Label; var shell: CanvasLayer; var volume := 0.8
 
 func settings_start() -> void:
@@ -76,7 +76,7 @@ func apply_quality(v: int) -> void:
 	t.call_group("terrain_near","set","visibility_range_end",q[7])
 	t.call_group("terrain_far","set","visibility_range_begin",q[7])
 	t.call_group("detail","set","visibility_range_end",q[8])
-	t.call_group("clutter","set","visibility_range_end",[180.0,220.0,300.0][v])
+	t.call_group("clutter","set","visibility_range_end",[140.0,180.0,260.0][v])
 	rain.amount = q[9]; fireflies.visible = true
 	Engine.max_fps = q[10]
 	save_settings()
