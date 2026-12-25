@@ -429,6 +429,7 @@ func build_extras(boxes: Array, lamps: Array, small: Array) -> void:
 		part(boxes,p,-a,Vector3(-0.5,4.15,0),Vector3(1.1,0.1,0.1),"3d3a36")
 		part(lamps,p,-a,Vector3(-1.0,4.0,0),Vector3(0.35,0.2,0.3),"ffd27a")
 		detail_lampu(p,-a)
+		lampu_jalan.append([p+Basis(Vector3.UP,-a)*Vector3(-1.0,3.85,0),a])
 	for v in VILLAGES:
 		var mid: float = v[0]
 		var half: int = v[1]
@@ -584,6 +585,7 @@ func rain_sound() -> void:
 
 func scenery_start() -> void:
 	await build_roadside()
+	siapkan_lampu_jalan()
 	rain_sound_start()
 	headlight.spot_range = 45; headlight.spot_angle = 34; headlight.light_color = Color("fff1cf")
 	headlight.position = Vector3(0,1.0,0.8); headlight.rotation = Vector3(-0.14,PI,0); bike.add_child(headlight)
@@ -630,6 +632,51 @@ func follow_clock(dt: float) -> float:
 	light_t = fposmod(light_t+clampf(gap,-step,step),total) if absf(gap) > step else day_t
 	return absf(gap)
 
+# lampu jalan: cahaya asli hanya untuk yang terdekat (HP tidak kuat 96 sekaligus),
+# sisanya diwakili bercak terang di aspal yang hampir gratis
+const LAMPU_ASLI := 5
+var lampu_jalan: Array = []  # [posisi kepala lampu, sudut]
+var sorot: Array[SpotLight3D] = []
+var bercak_mat: StandardMaterial3D
+var sorot_pusat := Vector3.INF
+
+func siapkan_lampu_jalan() -> void:
+	var grad := Gradient.new()
+	grad.offsets = PackedFloat32Array([0.0,0.55,1.0])
+	grad.colors = PackedColorArray([Color(1,1,1,1),Color(1,1,1,0.45),Color(1,1,1,0)])
+	var tex := GradientTexture2D.new(); tex.gradient = grad; tex.width = 64; tex.height = 64
+	tex.fill = GradientTexture2D.FILL_RADIAL; tex.fill_from = Vector2(0.5,0.5); tex.fill_to = Vector2(1.0,0.5)
+	bercak_mat = StandardMaterial3D.new()
+	bercak_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	bercak_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	bercak_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	bercak_mat.albedo_texture = tex
+	var bidang := PlaneMesh.new(); bidang.size = Vector2(12,12)
+	for l in lampu_jalan:
+		var a: float = l[1]
+		var at := Vector2(cos(a),sin(a))*(r2(a)+2.5)
+		var o := inst(bidang,bercak_mat)
+		o.position = Vector3(at.x,road_info(at.x,at.y).y+0.2,at.y)
+		o.visibility_range_end = 420.0; o.add_to_group("bercak")
+	for n in LAMPU_ASLI:
+		var s := SpotLight3D.new(); s.light_color = Color("ffd08a")
+		s.spot_range = 15.0; s.spot_angle = 68.0; s.spot_attenuation = 0.8
+		s.visible = false; add_child(s); sorot.append(s)
+
+func atur_lampu_jalan(terang: float) -> void:
+	if bercak_mat == null: return
+	var nyala := terang > 0.05
+	bercak_mat.albedo_color = Color(1.0,0.72,0.38,0.32*terang)
+	for o in get_tree().get_nodes_in_group("bercak"): o.visible = nyala
+	for s in sorot: s.visible = nyala; s.light_energy = terang*4.5
+	if not nyala or cam.position.distance_squared_to(sorot_pusat) < 64.0: return
+	sorot_pusat = cam.position
+	var urut := lampu_jalan.duplicate()
+	urut.sort_custom(func(x,y): return x[0].distance_squared_to(sorot_pusat) < y[0].distance_squared_to(sorot_pusat))
+	for n in mini(LAMPU_ASLI,urut.size()):
+		var kepala: Vector3 = urut[n][0]; var a: float = urut[n][1]
+		sorot[n].look_at_from_position(kepala,kepala+Vector3(-cos(a)*2.2,-3.85,-sin(a)*2.2))
+
 func apply_light(dt: float) -> void:
 	var lag := follow_clock(dt)
 	var i := int(light_t/DAY_STEP)%TIMES.size()
@@ -654,6 +701,7 @@ func apply_light(dt: float) -> void:
 	var lamps := maxf(night,maxf(rain_mix*0.35,fog_mix*0.5))
 	lamp_mat.emission_energy_multiplier = night*2.0+(lamps-night)
 	headlight.light_energy = lamps*7.0; headlight.visible = lamps > 0.05
+	atur_lampu_jalan(lamps)
 	var glow := lerpf(a[10],b[10],w)*(1.0-cover*0.4)
 	for m in tree_mats(): m.set_shader_parameter("glow",glow)
 	grass_mat.set_shader_parameter("glow",glow*0.7)
