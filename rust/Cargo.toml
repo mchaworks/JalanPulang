@@ -9,7 +9,7 @@ crate-type = ["cdylib"]
 
 [dependencies]
 # experimental-threads: tanah dan rumput dihitung dari WorkerThreadPool
-godot = { version = "0.5", features = ["api-4-5", "experimental-threads"] }
+godot = { version = "=0.5.5", features = ["api-4-5", "experimental-threads"] }
 
 [profile.release]
 opt-level = 3
