@@ -104,6 +104,7 @@ func build_roadside() -> void:
 			part(boxes,p,h,Vector3(0,3,0),Vector3(0.18,6,0.18),"4a3b2c")
 			part(boxes,p,h,Vector3(0,5.7,0),Vector3(1.3,0.1,0.12),"4a3b2c")
 			tops.append([p+Vector3.UP*5.75,Basis(Vector3.UP,h).x*0.55])
+			detail_tiang(p,h,i)
 		elif site["kind"] == "house":
 			var warung := i%3 == 0
 			var front := -1.0 if site.get("side",site["off"]) > 0 else 1.0
@@ -427,6 +428,7 @@ func build_extras(boxes: Array, lamps: Array, small: Array) -> void:
 		round_blocks.append([Vector2(p.x,p.z),0.35])
 		part(boxes,p,-a,Vector3(-0.5,4.15,0),Vector3(1.1,0.1,0.1),"3d3a36")
 		part(lamps,p,-a,Vector3(-1.0,4.0,0),Vector3(0.35,0.2,0.3),"ffd27a")
+		detail_lampu(p,-a)
 	for v in VILLAGES:
 		var mid: float = v[0]
 		var half: int = v[1]
@@ -438,6 +440,9 @@ func build_extras(boxes: Array, lamps: Array, small: Array) -> void:
 				var p := road_point(a,r2(a)+side-rr(a))
 				part(small,p,-a,Vector3(0,0.45,0),Vector3(0.1,0.9,0.1),"b49a62")
 				drape(small,p,-a,Vector3(0,0.65,0),Vector3(0.06,0.08,1.8),"c8ad72")
+				drape(small,p,-a,Vector3(0,0.32,0),Vector3(0.05,0.07,1.8),"bda167")
+				for y: float in [0.2,0.55,0.9]: kayu(p,-a,Vector3(0,y,0),Vector3(0.125,0.025,0.125),"7d6a3e")  # ruas bambu
+				for y: float in [0.32,0.65]: kayu(p,-a,Vector3(0,y,0),Vector3(0.14,0.1,0.14),"262422")  # ikatan ijuk
 		# sawah di belakang desa
 		for i in range(-3,4):
 			for j in 3:
@@ -459,6 +464,7 @@ func fountain(at: Vector3) -> void:
 	shape.append([cylinder(4.0,4.0,1.6,12),Vector3.DOWN*0.79,"b8b0a0"])  # pondasi di lereng
 	var base := inst(call("compose",shape),null); base.position = at; base.visibility_range_end = 250.0
 	add_box(Vector2(at.x,at.z),0.0,Vector2(3.6,3.6),1.0)
+	var rinci := inst(solid_mesh(rincian_air_mancur()),kendaraan_mat()); rinci.position = at; rinci.visibility_range_end = 120.0
 	var jet := CPUParticles3D.new()
 	var drop := BoxMesh.new(); drop.size = Vector3.ONE*0.12; drop.material = mat(Color("d8f2ff"))
 	jet.mesh = drop; jet.amount = 60; jet.lifetime = 1.1
@@ -468,6 +474,56 @@ func fountain(at: Vector3) -> void:
 	jet.visible = false; add_child(jet); jets.append(jet)
 
 var jets: Array = []
+
+func rincian_air_mancur() -> Array:
+	var a := []
+	for n in 28:  # batu bibir kolam, sela sebagai nat
+		var b := Basis(Vector3.UP,n*TAU/28.0)
+		Kendaraan.k(a,Vector3(0.82,0.24,0.5),b*Vector3(0,0.82,3.82),"cfc8b6" if n%2 == 0 else "bfb7a4",b)
+		Kendaraan.k(a,Vector3(0.6,0.28,0.06),b*Vector3(0,0.35,4.02),"a49d8c",b)  # panel relief
+		Kendaraan.k(a,Vector3(0.09,0.09,0.04),b*Vector3(0,0.35,4.06),"d8d2c0",b*Basis(Vector3.BACK,PI/4))
+	for d: Array in [[0.82,0.16,0.86],[0.62,0.14,1.82],[1.56,0.1,2.48]]:  # gelang pilar dan bibir mangkuk
+		Kendaraan.s(a,d[0],d[1],Vector3(0,d[2],0),"cfc8b6",Basis(),16)
+	Kendaraan.s(a,1.34,0.06,Vector3(0,2.52,0),"4fa8c8",Basis(),16)
+	Kendaraan.s(a,0.2,0.3,Vector3(0,2.6,0),"a49d8c",Basis(),10)
+	Kendaraan.s(a,0.09,0.14,Vector3(0,2.8,0),"b08d4a",Basis(),8)
+	for n in 8:
+		var b := Basis(Vector3.UP,n*TAU/8.0)
+		Kendaraan.k(a,Vector3(0.12,0.1,0.22),b*Vector3(0,2.45,1.58),"b08d4a",b)  # pancuran
+		Kendaraan.k(a,Vector3(0.1,1.5,0.1),b*Vector3(0,1.3,0.52),"cfc8b6",b)  # alur pilar
+	return a
+
+# tiang listrik: palang, penyangga miring, isolator, baut, nomor, dan trafo tiap beberapa tiang
+func detail_tiang(p: Vector3, h: float, i: int) -> void:
+	var q := func(o: Vector3, s: Vector3, c: String): part(fine,p,h,o,s,c,false)
+	for x: float in [-0.55,-0.3,0.3,0.55]:
+		q.call(Vector3(x,5.79,0),Vector3(0.05,0.08,0.05),"55585c")
+		kayu(p,h,Vector3(x,5.85,0),Vector3(0.11,0.05,0.11),"e8e4d8")  # isolator
+		kayu(p,h,Vector3(x,5.7,0.07),Vector3(0.03,0.03,0.03),"2a2a2c")
+	for s_: float in [-1.0,1.0]:
+		for n in 6: q.call(Vector3(s_*(0.1+n*0.07),5.25+n*0.075,0.07),Vector3(0.09,0.09,0.04),"55585c")
+	for y: float in [0.5,5.22,5.7]: q.call(Vector3(0,y,0),Vector3(0.22,0.07,0.22),"55585c")  # klem
+	q.call(Vector3(0,1.7,0.1),Vector3(0.14,0.22,0.02),"f0d24a")  # pelat nomor
+	for n in 8: kayu(p,h,Vector3(0.12 if n%2 == 0 else -0.12,2.4+n*0.3,0),Vector3(0.1,0.03,0.03),"3a3a3c")  # pijakan
+	if i%9 == 4:
+		q.call(Vector3(0,4.5,0.3),Vector3(0.5,0.62,0.42),"8a9296")
+		for n in 4: q.call(Vector3(-0.18+n*0.12,4.5,0.52),Vector3(0.04,0.5,0.04),"6f777b")
+		for x: float in [-0.14,0.14]: q.call(Vector3(x,4.9,0.3),Vector3(0.07,0.18,0.07),"e8e4d8")
+		q.call(Vector3(0,4.15,0.2),Vector3(0.6,0.07,0.4),"55585c")
+
+# lampu jalan: dudukan berbaut, cincin, penyangga lengan, dan kap
+func detail_lampu(p: Vector3, h: float) -> void:
+	var q := func(o: Vector3, s: Vector3, c: String): part(fine,p,h,o,s,c,false)
+	q.call(Vector3(0,0.1,0),Vector3(0.44,0.2,0.44),"8d887c")
+	q.call(Vector3(0,0.55,0),Vector3(0.22,0.7,0.22),"4a4742")
+	for y: float in [0.92,2.6,3.9]: q.call(Vector3(0,y,0),Vector3(0.21,0.06,0.21),"26241f")
+	q.call(Vector3(0,4.27,0),Vector3(0.18,0.14,0.18),"26241f")
+	q.call(Vector3(-1.0,4.14,0),Vector3(0.46,0.09,0.4),"2a2825")  # kap
+	q.call(Vector3(-1.0,3.88,0),Vector3(0.25,0.04,0.22),"f4f0e0")
+	for n in 6: q.call(Vector3(-0.1-n*0.08,3.65+n*0.085,0),Vector3(0.1,0.1,0.05),"3d3a36")
+	q.call(Vector3(0,1.25,0.08),Vector3(0.12,0.26,0.02),"6f747a")  # pintu panel
+	for x: float in [-0.17,0.17]:
+		for z: float in [-0.17,0.17]: kayu(p,h,Vector3(x,0.215,z),Vector3(0.05,0.035,0.05),"c4c9cc")
 
 func build_bridge(boxes: Array) -> void:
 	var step := 3.0/rr(RIVER_A)
@@ -481,6 +537,13 @@ func build_bridge(boxes: Array) -> void:
 			part(boxes,p,h,Vector3(0,0.55,0),Vector3(0.22,1.1,0.22),"d8d2c0")
 			part(boxes,mid,h,Vector3(0,-0.35,0),Vector3(0.7,0.7,span),"77736b")
 			if k%4 == 0: part(boxes,p,h,Vector3(0,-3.0,0),Vector3(1.0,5.4,1.0),"77736b")
+			part(fine,mid,h,Vector3(0,0.55,0),Vector3(0.09,0.09,span),"b9b3a2",false)  # palang tengah
+			for n in 4: part(fine,p.lerp(q,(n+0.5)/4.0),h,Vector3(0,0.52,0),Vector3(0.08,0.92,0.08),"cbc5b4",false)  # jeruji
+			part(fine,p,h,Vector3(0,1.14,0),Vector3(0.32,0.1,0.32),"a8a292",false)  # kepala tiang
+			part(fine,mid,h,Vector3(0,0.03,0),Vector3(0.46,0.14,span),"8d887c",false)  # bibir lantai
+			for y: float in [0.08,1.0]:
+				for s_: float in [-1.0,1.0]: kayu(p,h,Vector3(s_*0.125,y,0),Vector3(0.03,0.05,0.05),"3a3a3c")  # baut
+			if k%4 == 0: part(fine,p,h,Vector3(0,-0.78,0),Vector3(1.3,0.22,1.3),"8d887c",false)  # kepala pilar
 	var water := PlaneMesh.new(); water.size = Vector2(30,130)
 	var wm: ShaderMaterial = water_mat.duplicate(); wm.set_shader_parameter("disc",0.0)
 	var w := inst(water,wm); w.add_to_group("river")

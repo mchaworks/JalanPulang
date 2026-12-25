@@ -47,12 +47,18 @@ func bench(fw: float, sd: float, w := 2.0) -> void:  # menghadap depan
 func lamp(fw: float, sd: float) -> void:
 	put(wood_list,fw,sd,Vector3(0,0.7,0),Vector3(0.14,1.4,0.14),"3d3a36")
 	put(glow_list,fw,sd,Vector3(0,1.5,0),Vector3(0.24,0.24,0.24),"ffd6a0")
+	for d: Array in [[0.05,0.34,0.1],[1.36,0.3,0.05],[1.65,0.36,0.07],[1.73,0.16,0.09]]:  # kaki, alas, kap
+		put(wood_list,fw,sd,Vector3(0,d[0],0),Vector3(d[1],d[2],d[1]),"2a2825")
+	for x: float in [-0.13,0.13]:
+		for z: float in [-0.13,0.13]: put(wood_list,fw,sd,Vector3(x,1.5,z),Vector3(0.03,0.26,0.03),"2a2825")
 
 func fence(fw: float, half: int) -> void:  # pagar melengkung di sisi pemandangan
 	for i in range(-half,half+1):
 		var f := fw-i*i*0.12
 		put(wood_list,f,i*2.0,Vector3(0,0.55,0),Vector3(0.16,1.1,0.16),"72503a")
-		if i < half: rail(pt(f,i*2.0),pt(fw-(i+1)*(i+1)*0.12,(i+1)*2.0),0.95,"72503a")
+		put(wood_list,f,i*2.0,Vector3(0,1.14,0),Vector3(0.23,0.08,0.23),"5b3b25")
+		if i < half:
+			for y: float in [0.55,0.95]: rail(pt(f,i*2.0),pt(fw-(i+1)*(i+1)*0.12,(i+1)*2.0),y,"72503a")
 		block(f,i*2.0,0.5); block(f-(2*i+1)*0.06,i*2.0+1.0,0.6)
 
 func boulder(fw: float, sd: float, k: float) -> void:
