@@ -8,7 +8,7 @@ func _ready() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	var s := Sky.new(); s.sky_material = sky
-	s.radiance_size = Sky.RADIANCE_SIZE_32; sky.sun_angle_max = 12.0; sky.sun_curve = 0.08
+	s.radiance_size = Sky.RADIANCE_SIZE_32
 	env.background_mode = Environment.BG_SKY; env.sky = s  # kabut diatur fog_controller
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY; env.tonemap_mode = Environment.TONE_MAPPER_FILMIC; env.tonemap_exposure = 0.85; env.ambient_light_energy = 0.6
 	var we := WorldEnvironment.new(); we.environment = env; add_child(we)

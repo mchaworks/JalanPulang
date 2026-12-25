@@ -4,12 +4,12 @@ const DAY_STEP := 75.0  # detik per suasana
 const HOUR_NAMES := ["pagi","siang","sore","golden hour","senja","malam"]
 # [tinggi matahari, arah, warna, energi, langit atas, cakrawala, kabut, ambient, lampu, pekat bayangan, pendar daun]
 const TIMES := [
-	[-14.0,80.0,"ffd4a0",0.6,"6f97bd","ecd9c6",0.0038,0.7,0.0,0.6,0.09],
-	[-55.0,35.0,"fff4e2",0.95,"2f74cc","bcdcf2",0.0010,0.65,0.0,0.85,0.11],
-	[-30.0,-20.0,"ffdca8",0.95,"3f76bd","d6d8d4",0.0012,0.62,0.0,0.85,0.10],
-	[-13.0,-48.0,"ffb45a",1.1,"5579b0","f7bd72",0.0016,0.6,0.1,0.8,0.09],
-	[-5.0,-70.0,"ff7f5c",0.5,"3a3a74","ee7f78",0.0022,0.55,0.7,0.6,0.04],
-	[-42.0,20.0,"9db4ff",0.2,"0b1230","26325a",0.0018,0.75,1.0,0.5,0.008]]
+	[-14.0,80.0,"ffd4a0",0.6,"5f9cb8","f2d3bc",0.0038,0.7,0.0,0.6,0.09,"fff0d4","f3b49a","9d8cb0"],
+	[-55.0,35.0,"fff4e2",0.95,"2f7fc0","bfe0ea",0.0010,0.65,0.0,0.85,0.11,"fffaf0","e4dfe8","93a6cc"],
+	[-30.0,-20.0,"ffdca8",0.95,"3d8fb5","ead9c4",0.0012,0.62,0.0,0.85,0.10,"fff0cc","efbd9e","9a8fb4"],
+	[-13.0,-48.0,"ffb45a",1.1,"3f8fa8","f7b47a",0.0016,0.6,0.1,0.8,0.09,"ffe6b4","ee9a80","8d73a6"],
+	[-5.0,-70.0,"ff7f5c",0.5,"3a4a7a","ee8578",0.0022,0.55,0.7,0.6,0.04,"ffc09a","d9707a","5e4a7e"],
+	[-42.0,20.0,"9db4ff",0.2,"0b1230","26325a",0.0018,0.75,1.0,0.5,0.008,"7f90bc","46547f","232c54"]]
 
 var day_t := 1.0*DAY_STEP  # mulai siang cerah
 var light_t := 1.0*DAY_STEP  # jam yang sedang tampil; mengejar day_t bila melompat
@@ -137,7 +137,6 @@ func build_roadside() -> void:
 	await get_tree().process_frame
 	build_coast(boxes)
 	await get_tree().process_frame
-	build_clouds()
 	await get_tree().process_frame
 	build_bridge(boxes)
 	build_wires(tops)
@@ -281,20 +280,6 @@ func build_sea() -> void:
 	sh.code = "shader_type spatial; render_mode cull_disabled; void fragment(){ float d = UV.x; vec3 c = mix(vec3(0.12,0.62,0.6),vec3(0.015,0.17,0.36),smoothstep(75.0,300.0,d)); float wave = sin(d*0.16+TIME*1.6+sin(UV.y*0.05)*2.0+sin(UV.y*0.13)); float foam = smoothstep(0.93,1.0,wave)*(1.0-smoothstep(100.0,210.0,d)); ALBEDO = mix(c,vec3(0.95),foam); vec2 n = vec2(sin(d*0.9+TIME*2.1)+sin(UV.y*0.7-TIME*1.3), sin(UV.y*1.1+TIME*1.7)+sin(d*0.37-TIME))*0.05; NORMAL = normalize(NORMAL+(VIEW_MATRIX*vec4(n.x,0.0,n.y,0.0)).xyz); ROUGHNESS = 0.16; METALLIC = 0.15; }"
 	var m := ShaderMaterial.new(); m.shader = sh
 	inst(st.commit(),m)
-
-func build_clouds() -> void:
-	# noise diambil di permukaan bola: tidak mengerucut di puncak langit dan tidak ada sambungan
-	var n := FastNoiseLite.new(); n.frequency = 0.012; n.fractal_octaves = 4
-	var w := 384; var h := 192
-	var px := PackedByteArray(); px.resize(w*h*4); px.fill(255)
-	for y in h:
-		var th := PI*(y+0.5)/h
-		var ring := sin(th)*81.5; var up := cos(th)*130.0
-		for x in w:
-			var ph := TAU*x/w
-			var v := n.get_noise_3d(sin(ph)*ring,up,cos(ph)*ring)*0.65+0.5
-			px[(y*w+x)*4+3] = int(smoothstep(0.45,0.75,v)*190.0)
-	sky.sky_cover = ImageTexture.create_from_image(Image.create_from_data(w,h,false,Image.FORMAT_RGBA8,px))
 
 func build_villages(boxes: Array, lamps: Array) -> void:
 	var people := []
@@ -515,8 +500,12 @@ func apply_light(dt: float) -> void:
 	top = top.lerp(overcast,grey); horizon = horizon.lerp(overcast,maxf(grey,fog_mix*0.6))
 	sky_now = [top,horizon]
 	sky.sky_top_color = top; sky.sky_horizon_color = horizon
-	sky.ground_horizon_color = horizon; fog_ctl.tint(horizon)
-	sky.sky_cover_modulate = Color.WHITE.lerp(horizon,0.45)*maxf(horizon.v,0.12)*(1.0-fog_mix*0.7)*(1.0-cover*0.3)
+	fog_ctl.tint(horizon)
+	# awan: tiga warna per jam, kelabu saat mendung, menipis saat berkabut
+	var tones: Array[Color] = []
+	for k in 3:
+		tones.append(Color(a[11+k]).lerp(Color(b[11+k]),w).lerp(overcast*[1.15,0.95,0.75][k],grey))
+	sky.paint_clouds(tones[0],tones[1],tones[2],1.0-fog_mix*0.8)
 	water_mat.set_shader_parameter("sky_color",horizon)
 	for r in get_tree().get_nodes_in_group("river"): r.material_override.set_shader_parameter("sky_color",horizon)
 
