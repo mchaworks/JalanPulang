@@ -1,0 +1,14 @@
+[configuration]
+entry_symbol = "gdext_rust_init"
+compatibility_minimum = 4.5
+reloadable = false
+
+[libraries]
+linux.debug.x86_64 = "res://bin/libjp_native.so"
+linux.release.x86_64 = "res://bin/libjp_native.so"
+windows.debug.x86_64 = "res://bin/jp_native.dll"
+windows.release.x86_64 = "res://bin/jp_native.dll"
+android.debug.arm64 = "res://bin/arm64-v8a/libjp_native.so"
+android.release.arm64 = "res://bin/arm64-v8a/libjp_native.so"
+android.debug.arm32 = "res://bin/armeabi-v7a/libjp_native.so"
+android.release.arm32 = "res://bin/armeabi-v7a/libjp_native.so"

@@ -1,0 +1,17 @@
+[package]
+name = "jp_native"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.94"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+# experimental-threads: tanah dan rumput dihitung dari WorkerThreadPool
+godot = { version = "0.5", features = ["api-4-5", "experimental-threads"] }
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1

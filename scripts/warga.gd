@@ -95,6 +95,7 @@ func add_folk(at: Vector3, yaw_: float, pose: int, day := false, size := 1.0) ->
 	var key := [pose,skin,day,floori(at.x/120),floori(at.z/120)]
 	if not folk.has(key): folk[key] = []
 	var k := size*(0.93+hash2(folk_n,302)*0.12)
+	if not day: add_box(Vector2(at.x,at.z),0.0,Vector2(0.2,0.2),1.7*k)  # warga yang selalu ada
 	folk[key].append([Transform3D(Basis(Vector3.UP,yaw_).scaled(Vector3.ONE*k),at),Color(SHIRT[int(hash2(folk_n,303)*SHIRT.size())%SHIRT.size()])])
 
 func group_talk(at: Vector3, count: int, day := true) -> void:

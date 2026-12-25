@@ -16,10 +16,10 @@ func can_place(x: float, z: float, r: float, max_slope := 0.6) -> bool:
 	if p.dot(sea_dir) > 800.0 and absf(p.dot(sea_dir.orthogonal())) < 32.0: return false  # Pantai Senja
 	return slope(x,z) <= max_slope
 
-func solid(p: Vector2) -> bool:
+func solid(p: Vector2, tall := false) -> bool:
 	for b in rock_grid.get(Vector2i(floori(p.x/16),floori(p.y/16)),[]):
 		if p.distance_to(b[0]) < b[1]: return true
-	return super.solid(p)
+	return super.solid(p,tall)
 
 func block_rock(p: Vector2, r: float) -> void:
 	for i in range(-1,2):
@@ -34,9 +34,9 @@ func compose(parts: Array) -> ArrayMesh:
 	for q in parts: Merge.append(b,q[0].get_mesh_arrays(),Transform3D(q[3] if q.size() > 3 else Basis(),q[1]),Color(q[2]))
 	return Merge.commit([b])
 
-func limb(from: Vector3, to: Vector3, r: float, c: String) -> Array:
+func limb(from: Vector3, to: Vector3, r: float, c: String, tip := 0.5) -> Array:
 	var d := to-from
-	return [cylinder(r*0.5,r,d.length(),4),(from+to)*0.5,c,Basis(Quaternion(Vector3.UP,d.normalized()))]
+	return [cylinder(r*tip,r,d.length(),4),(from+to)*0.5,c,Basis(Quaternion(Vector3.UP,d.normalized()))]
 
 func pine(v: int) -> ArrayMesh:
 	# [tinggi batang, tebal, lebar tajuk, lapisan, alas tajuk, geser]
@@ -60,20 +60,40 @@ func broad(v: int) -> ArrayMesh:
 		parts.append([ball(c[3],c[3]*[1.6,1.3,1.8][v]),at,[["44602d","5a7a36","4d6b32"],["36592a","47692f","577a35"],["6d8c3c","829a44","5f7f36"]][v][i%3]])
 	return compose(parts)
 
+# palem segaya pohon lain: batang gemuk melengkung, pelepah tebal melengkung turun, hijau yang sama
 func palm(v: int) -> ArrayMesh:
-	var top := Vector3(0.2,7.2,0) if v == 0 else Vector3(1.7,5.0,0)
-	var mid := top*0.5+Vector3(-0.25*v,0,0)
-	var parts := [limb(Vector3.ZERO,mid,0.3,"7a6247"),limb(mid,top,0.22,"85704f")]
-	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES); st.set_normal(Vector3.UP)
-	var n := 7+v*2
-	for k in n:
-		var d := Vector3(cos(k*TAU/n),0,sin(k*TAU/n)); var side := Vector3(-d.z,0,d.x)*0.5
-		var droop := 0.7+hash2(k,v)*1.2
-		var m := top+d*1.6+Vector3.UP*0.35; var tip := top+d*(2.8+v*0.4)+Vector3.DOWN*droop
-		for q in [top,m+side,tip,top,tip,m-side]: st.add_vertex(q)
+	var top := Vector3(0.3,5.8,0) if v == 0 else Vector3(1.5,5.1,0)
+	var bend := Vector3(-0.15-0.25*v,0,0)
+	var p1 := top*0.34+bend; var p2 := top*0.68+bend
+	var parts := [limb(Vector3.ZERO,p1,0.38,"5a4330",0.82),limb(p1,p2,0.32,"5a4330",0.85),limb(p2,top,0.28,"5a4330",0.82),
+		[ball(0.6,0.95),top,"44602d",Basis()]]
+	for k in 3: parts.append([ball(0.22,0.4),top+Vector3(cos(k*2.1)*0.38,-0.42,sin(k*2.1)*0.38),"6b4a22",Basis()])
 	var b := Merge.bucket()
 	for q in parts: Merge.append(b,q[0].get_mesh_arrays(),Transform3D(q[3],q[1]),Color(q[2]))
-	Merge.append(b,st.commit_to_arrays(),Transform3D(),Color(["3f7a34","558a36"][v]))
+	var greens := ["44602d","5a7a36","4d6b32"]
+	var n := 9+v
+	for k in n:
+		var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var d := Vector3(cos(k*TAU/n+v),0,sin(k*TAU/n+v)); var side := Vector3(-d.z,0,d.x)
+		var lift := 1.3 if k%3 == 0 else 0.8
+		var reach := 2.6+hash2(k,v)*0.6
+		var rib := []; var left := []; var right := []
+		for s in 6:
+			var t := s/5.0
+			var at := top+d*reach*t+Vector3.UP*(0.2+lift*sin(t*PI)-1.5*t*t)
+			var w := 0.62*sin(minf(1.0,t*0.9+0.08)*PI)
+			rib.append(at+Vector3.UP*0.14*(1.0-t))
+			left.append(at+side*w-Vector3.UP*w*0.35); right.append(at-side*w-Vector3.UP*w*0.35)
+		for s in 5:
+			for quad_ in [[left[s],rib[s],rib[s+1],left[s+1]],[rib[s],right[s],right[s+1],rib[s+1]]]:
+				for t in [[0,1,2],[0,2,3]]:
+					var a: Vector3 = quad_[t[0]]; var e: Vector3 = quad_[t[1]]; var c: Vector3 = quad_[t[2]]
+					if (e-a).cross(c-a).y > 0.0:
+						var swap := e; e = c; c = swap
+					var normal := (c-a).cross(e-a).normalized()
+					for p in [a,e,c]:
+						st.set_normal(normal); st.add_vertex(p)
+		Merge.append(b,st.commit_to_arrays(),Transform3D(),Color(greens[k%3]))
 	return Merge.commit([b])
 
 # helai daun/rumput: dipakai untuk rumput tinggi, pakis, rumput kering, penutup tanah

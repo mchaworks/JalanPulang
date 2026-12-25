@@ -14,6 +14,10 @@ func prop(c: Vector2, out: Vector2, o: Vector3, s: Vector3, col: String, list :=
 	var w := c+out*o.x+out.orthogonal()*o.z
 	part(list,Vector3(w.x,hgt(w.x,w.y),w.y),atan2(-out.y,out.x),Vector3(0,o.y,0),s,col)
 
+func lay_prop(c: Vector2, out: Vector2, o: Vector3, s: Vector3, col: String) -> void:
+	var w := c+out*o.x+out.orthogonal()*o.z
+	drape(st_box,Vector3(w.x,0,w.y),atan2(-out.y,out.x),Vector3(0,o.y,0),s,col)
+
 func build_story_roadside() -> void:
 	var count := {}; var palms := []
 	var paths := road_net()
@@ -75,8 +79,8 @@ func story_desa(c: Vector2, out: Vector2, n: int) -> void:
 			for i in range(-2,3):
 				for j in range(-4,5): prop(c,out,Vector3(i*1.8,0.22,j*1.1),Vector3(0.25,0.45,0.25),"8fb23f" if i%2 == 0 else "b7c24a")
 			for j in range(-5,6):
-				prop(c,out,Vector3(-5.2,0.04,j),Vector3(0.9,0.08,1.02),"4f8fa0")
-				for x in [-5.75,-4.65,5.0]: prop(c,out,Vector3(x,0.1,j),Vector3(0.25,0.22,1.02),"6b5a3a")
+				lay_prop(c,out,Vector3(-5.2,0.04,j),Vector3(0.9,0.08,1.02),"4f8fa0")
+				for x in [-5.75,-4.65,5.0]: lay_prop(c,out,Vector3(x,0.1,j),Vector3(0.25,0.22,1.02),"6b5a3a")
 		1:  # bensin eceran
 			for x in [-0.6,0.6]:
 				for z in [-1.2,1.2]: prop(c,out,Vector3(x-3.0,1.1,z),Vector3(0.1,2.2,0.1),"6b4a2f")
@@ -94,7 +98,7 @@ func story_desa(c: Vector2, out: Vector2, n: int) -> void:
 				for d in [Vector3(1.5,0.1,0.4),Vector3(0.4,0.1,1.5)]: prop(c,out,Vector3(x,1.85+d.x*0.1,z),d,"4f9a3a")
 			for k in range(-5,6):
 				prop(c,out,Vector3(-4,0.45,k),Vector3(0.1,0.9,0.1),"b49a62")
-				prop(c,out,Vector3(-4,0.65,k),Vector3(0.06,0.08,1.0),"c8ad72")
+				lay_prop(c,out,Vector3(-4,0.65,k),Vector3(0.06,0.08,1.0),"c8ad72")
 		3:  # pos ronda dengan kentongan
 			prop(c,out,Vector3(-2,0.5,0),Vector3(2.2,0.14,2.6),"8a6038")
 			for x in [-3.0,-1.0]:
@@ -116,7 +120,7 @@ func story_hutan(c: Vector2, out: Vector2, n: int) -> void:
 
 func story_gunung(c: Vector2, out: Vector2, n: int) -> void:
 	if n%2 == 0:  # tempat berhenti dengan bangku
-		for j in range(-4,5): prop(c,out,Vector3(-3.5,0.1,j),Vector3(5.0,0.45,1.15),"a49c8d")
+		for j in range(-4,5): lay_prop(c,out,Vector3(-3.5,0.1,j),Vector3(5.0,0.45,1.15),"a49c8d")
 		for z in [-2.0,2.0]:
 			prop(c,out,Vector3(0,0.45,z),Vector3(0.5,0.1,1.8),"987451")
 			prop(c,out,Vector3(0.28,0.85,z),Vector3(0.08,0.45,1.8),"987451")

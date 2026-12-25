@@ -12,6 +12,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: sudo apt-get update && sudo apt-get install -y libpipewire-0.3-0
+      - name: Rust
+        run: |
+          rustup update stable && rustup default stable
+          rustup target add aarch64-linux-android armv7-linux-androideabi
+          cargo install cargo-ndk --locked
+          cd rust
+          ANDROID_NDK_HOME=$ANDROID_NDK_LATEST_HOME cargo ndk -t arm64-v8a -t armeabi-v7a -o ../bin build --release
+          cargo build --release
+          cp target/release/libjp_native.so ../bin/
+          cp ../jp_native.gdextension.contoh ../jp_native.gdextension
       - name: Build
         run: |
           set -o pipefail
@@ -32,6 +42,8 @@ jobs:
             EXTRA=--install-android-build-template
           fi
           $G --headless --import || true  # editor headless bisa crash saat keluar dengan GDExtension
+          $G --headless -s tes/rust.gd 2>&1 | tee tes.txt || true  # dinilai dari teks, bukan kode keluar
+          grep -qx LULUS tes.txt
           $G --headless $EXTRA --export-debug "${{ matrix.preset }}" $PWD/${{ matrix.file }} 2>&1 | tee log.txt || code=$?
           if [ "${code:-0}" != 0 ]; then
             # editor dengan GDExtension bisa crash saat keluar; di build biasa itu kegagalan sungguhan
@@ -40,5 +52,6 @@ jobs:
           fi
           if grep -A3 "SCRIPT ERROR" log.txt; then exit 1; fi
           unzip -tq ${{ matrix.file }}  # APK ada dan tidak terpotong
+          unzip -l ${{ matrix.file }} | grep libjp_native.so  # Rust benar-benar ikut
       - uses: actions/upload-artifact@v4
         with: {name: "JalanPulang-${{ matrix.nama }}", path: "${{ matrix.file }}"}

@@ -35,6 +35,13 @@ const DOCK := Rect2(-84,88.4,46,3.2)
 const RANAU_PAVED := [Rect2(-7,58,10,16),Rect2(-40,88.4,46,3.2),Rect2(-15,108,7,9)]
 const RANAU_BLOCKS := [Rect2(-12,108.5,4,8),Rect2(-32.3,59.7,0.6,0.6),Rect2(-28.3,59.7,0.6,0.6),Rect2(-32.3,63.7,0.6,0.6),Rect2(-28.3,63.7,0.6,0.6)]
 
+var paved_cells := {}  # petak 8 m -> [a, b, setengah lebar] jalan setapak
+
+func paved(p: Vector2) -> bool:
+	for s in paved_cells.get(Vector2i(floori(p.x/8),floori(p.y/8)),[]):
+		if Geometry2D.get_closest_point_to_segment(p,s[0],s[1]).distance_to(p) < s[2]: return true
+	return false
+
 var round_blocks: Array = []  # [posisi, radius]
 var decks: Array = []  # [ujung a, ujung b, setengah lebar, tinggi]
 
@@ -127,7 +134,24 @@ func reserved(x: float, z: float, margin: float) -> bool:  # area tanpa pohon/ru
 		if r > 0 and s["p"].distance_to(Vector2(x,z)) < r+margin: return true
 	return false
 
-func solid(p: Vector2) -> bool:
+# Tabrakan otomatis untuk semua benda kotak yang menapak tanah (diisi dari part()).
+var box_grid := {}  # petak 8 m -> [pusat, arah, setengah ukuran, tinggi di atas tanah]
+
+func add_box(c: Vector2, heading: float, half: Vector2, top: float) -> void:
+	var box := [c,heading,half,top]
+	var r := half.length()+0.3
+	for i in range(floori((c.x-r)/8),floori((c.x+r)/8)+1):
+		for j in range(floori((c.y-r)/8),floori((c.y+r)/8)+1):
+			var k := Vector2i(i,j)
+			if not box_grid.has(k): box_grid[k] = []
+			box_grid[k].append(box)
+
+# tall: hanya benda tinggi (dipakai kamera, supaya pagar rendah tidak menarik kamera)
+func solid(p: Vector2, tall := false) -> bool:
+	for b in box_grid.get(Vector2i(floori(p.x/8),floori(p.y/8)),[]):
+		if tall and b[3] < 1.6: continue
+		var d: Vector2 = p-b[0]; var h: float = b[1]; var half: Vector2 = b[2]
+		if absf(d.x*cos(h)-d.y*sin(h)) < half.x+0.25 and absf(d.x*sin(h)+d.y*cos(h)) < half.y+0.25: return true
 	if at_sea(p.x,p.y,130.0): return true
 	for block in round_blocks:
 		if p.distance_to(block[0]) < block[1]: return true
@@ -163,10 +187,12 @@ func at_sea(x: float, z: float, margin: float) -> bool:
 	return coast(x,z) > 0.3 and Vector2(x,z).length() > r2(atan2(z,x))+margin
 
 func road_info(x: float, z: float) -> Vector2:  # x = jarak ke jalan terdekat, y = tinggi jalan itu
+	if native != null: return native.road_info(x,z)
 	var p := Vector2(x,z); var r := p.length(); var a := atan2(z,x)
 	var inner := rr(a); var outer := r2(a)
 	var k1 := (420.0*cos(3*a)+300.0*cos(5*a))/maxf(r,1.0)  # kemiringan lingkar dalam
 	var k2 := 160.0*cos(4*a+1.0)/maxf(r,1.0)
+	if r < 300.0: k1 = 0.0; k2 = 0.0  # dekat titik tengah rumus kemiringan meledak: muncul jalan hantu
 	var d := minf(absf(r-inner)/sqrt(1.0+k1*k1),absf(r-outer)/sqrt(1.0+k2*k2))
 	if r > inner and r < outer:
 		for s in SPOKES: d = minf(d,absf(wrapf(a-s,-PI,PI))*r)
@@ -230,6 +256,7 @@ func footing(x: float, z: float, r: float) -> float:
 	return minf(hgt(x,z),minf(minf(hgt(x-r,z),hgt(x+r,z)),minf(hgt(x,z-r),hgt(x,z+r))))
 
 func hgt_raw(x: float, z: float) -> float:
+	if native != null: return native.hgt_raw(x,z)
 	var r := Vector2(x,z).length(); var a := atan2(z,x)
 	var h := noise(x/130,z/130)*3+noise(x/23,z/23)*0.6-0.5+smoothstep(1040.0,1330.0,r)*(130+noise(x/170,z/170)*260)
 	h = lerpf(0.8,h,smoothstep(90.0,180.0,lake_d(Vector2(x,z))))  # tepi danau landai
@@ -287,6 +314,15 @@ const ZONES := [
 var branches: Array = []  # [PackedVector2Array]
 var branch_grid := {}
 
+var native = null  # JpTerrain dari Rust; null = pakai GDScript
+
+func setup_native() -> void:
+	if not ClassDB.class_exists("JpTerrain"): return
+	var n = ClassDB.instantiate("JpTerrain")
+	for key in branch_grid:
+		for s in branch_grid[key]: n.add_segment(key,s[0],s[1],s[2],s[3])
+	native = n
+
 func build_branches() -> void:
 	if not branches.is_empty(): return
 	for n in ZONES.size():
@@ -333,6 +369,7 @@ func build_branches() -> void:
 				var key := c+Vector2i(dx,dz)
 				if not branch_grid.has(key): branch_grid[key] = []
 				branch_grid[key].append([link[i],link[i+1],hs[i],hs[i+1]])
+	setup_native()
 
 func branch_dist(p: Vector2) -> float:
 	var d := 999.0

@@ -39,8 +39,25 @@ func road_point(a: float, off: float) -> Vector3:
 	p.y = hgt(p.x,p.z)
 	return p
 
-func part(list: Array, origin: Vector3, heading: float, offset: Vector3, size: Vector3, color: String) -> void:
+func part(list: Array, origin: Vector3, heading: float, offset: Vector3, size: Vector3, color: String, grounded := true) -> void:
 	var b := Basis(Vector3.UP,heading)
+	# Benda yang alasnya menapak: kaki diteruskan sampai titik tanah terendah, lalu diberi tabrakan.
+	# Benda di atas air, atap, dan lampu gantung tidak ikut (titik asalnya jauh dari tanah).
+	if grounded and offset.y-size.y*0.5 <= 0.12 and absf(origin.y-hgt(origin.x,origin.z)) < 0.6:
+		var mid := origin+b*offset
+		var bottom := mid.y-size.y*0.5; var top := mid.y+size.y*0.5
+		var here := hgt(mid.x,mid.z); var low := here
+		for x: float in [-0.5,0.0,0.5]:
+			for z: float in [-0.5,0.0,0.5]:
+				if x == 0.0 and z == 0.0: continue
+				var w := mid+b*Vector3(x*size.x,0,z*size.z)
+				low = minf(low,hgt(w.x,w.z))
+		# 0,6 m tertanam: menutup celah tanah versi jauh yang lebih kasar
+		var new_bottom := maxf(minf(bottom,low-0.6),bottom-4.0)
+		if top-here > 0.45 and bottom-here < 1.3 and (size.y >= 0.7 or maxf(size.x,size.z) >= 0.25):
+			add_box(Vector2(mid.x,mid.z),heading,Vector2(size.x,size.z)*0.5,top-here)
+		offset.y -= (bottom-new_bottom)*0.5
+		size.y = top-new_bottom
 	list.append([Transform3D(b*Basis.from_scale(size),origin+b*offset),Color(color)])
 
 # petak grid, bukan irisan sudut: irisan sudut mencampur jalan dalam dan lingkar luar (ratusan meter)
@@ -148,9 +165,104 @@ func build_roadside() -> void:
 	build_detail(plain)
 	build_destinations(plain)
 
-func sign_at(at: Vector3, text: String) -> void:
+# Benda lebar atau panjang yang mengikuti lengkung tanah. Satu bentuk menyambung: tinggi tiap titik
+# diambil dari tanah di bawahnya, jadi tidak ada celah atau undakan. offset.y diukur dari tanah.
+var drape_tools := {}  # satu mesh per petak 128 m
+
+func drape(_list: Array, origin: Vector3, heading: float, offset: Vector3, size: Vector3, color: String) -> void:
+	var b := Basis(Vector3.UP,heading)
+	var key := Vector2i(floori(origin.x/CELL),floori(origin.z/CELL))
+	if not drape_tools.has(key):
+		var fresh := SurfaceTool.new(); fresh.begin(Mesh.PRIMITIVE_TRIANGLES); drape_tools[key] = fresh
+	var st: SurfaceTool = drape_tools[key]
+	var flat := offset.y+size.y*0.5 <= 0.4  # lantai: tepinya ditanam supaya tidak bercelah
+	var top := offset.y+size.y*0.5
+	var bottom := offset.y-size.y*0.5-(0.25 if flat else 0.0)
+	var nx := maxi(1,ceili(size.x)); var nz := maxi(1,ceili(size.z))
+	var grid := []  # titik tanah
+	for i in nx+1:
+		var column := []
+		for j in nz+1:
+			var w := origin+b*Vector3(offset.x-size.x*0.5+size.x*i/nx,0,offset.z-size.z*0.5+size.z*j/nz)
+			column.append(Vector3(w.x,hgt(w.x,w.z),w.z))
+		grid.append(column)
+	var col := Color(color)
+	var up := Vector3.UP*top; var down := Vector3.UP*bottom
+	for i in nx:
+		for j in nz:
+			drape_quad(st,[grid[i][j]+up,grid[i+1][j]+up,grid[i+1][j+1]+up,grid[i][j+1]+up],Vector3.UP,col)
+	for i in nx:  # sisi panjang searah x
+		for e in [[0,-1.0],[nz,1.0]]:
+			var p: Vector3 = grid[i][e[0]]; var q: Vector3 = grid[i+1][e[0]]
+			drape_quad(st,[p+up,q+up,q+down,p+down],b.z*e[1],col)
+	for j in nz:  # sisi searah z
+		for e in [[0,-1.0],[nx,1.0]]:
+			var p: Vector3 = grid[e[0]][j]; var q: Vector3 = grid[e[0]][j+1]
+			drape_quad(st,[p+up,q+up,q+down,p+down],b.x*e[1],col)
+	if not flat and offset.y-size.y*0.5 < 1.3:
+		var mid := origin+b*offset
+		add_box(Vector2(mid.x,mid.z),heading,Vector2(size.x,size.z)*0.5,top)
+
+# Godot menganggap sisi depan yang searah jarum jam: urutan dibalik bila perlu
+func drape_quad(st: SurfaceTool, v: Array, normal: Vector3, col: Color) -> void:
+	for t in [[0,1,2],[0,2,3]]:
+		var a: Vector3 = v[t[0]]; var b: Vector3 = v[t[1]]; var c: Vector3 = v[t[2]]
+		if (b-a).cross(c-a).dot(normal) > 0.0:
+			var swap := b; b = c; c = swap
+		for p in [a,b,c]:
+			st.set_color(col); st.set_normal(normal); st.add_vertex(p)
+
+# jalan setapak: satu pita menyambung mengikuti titik-titiknya, termasuk di belokan
+func ribbon(points: Array, width: float, top: float, color: String) -> void:
+	var line: Array = [points[0]]
+	for i in points.size()-1:
+		var a: Vector2 = points[i]; var b: Vector2 = points[i+1]
+		var steps := maxi(1,ceili(a.distance_to(b)))
+		for s in range(1,steps+1): line.append(a.lerp(b,float(s)/steps))
+	var key := Vector2i(floori(line[0].x/CELL),floori(line[0].y/CELL))
+	if not drape_tools.has(key):
+		var fresh := SurfaceTool.new(); fresh.begin(Mesh.PRIMITIVE_TRIANGLES); drape_tools[key] = fresh
+	var st: SurfaceTool = drape_tools[key]
+	var edges := []
+	for i in line.size():
+		var p: Vector2 = line[i]
+		var d: Vector2 = (line[mini(i+1,line.size()-1)]-line[maxi(i-1,0)]).normalized()
+		var pair := []
+		for side: float in [-0.5,0.5]:
+			var q := p+d.orthogonal()*width*side
+			pair.append(Vector3(q.x,hgt(q.x,q.y),q.y))
+		edges.append(pair)
+	var up := Vector3.UP*top; var down := Vector3.DOWN*0.2; var col := Color(color)
+	for i in line.size()-1:
+		var l0: Vector3 = edges[i][0]; var r0: Vector3 = edges[i][1]; var l1: Vector3 = edges[i+1][0]; var r1: Vector3 = edges[i+1][1]
+		drape_quad(st,[l0+up,r0+up,r1+up,l1+up],Vector3.UP,col)
+		drape_quad(st,[l0+up,l1+up,l1+down,l0+down],(l0-r0).normalized(),col)
+		drape_quad(st,[r0+up,r1+up,r1+down,r0+down],(r0-l0).normalized(),col)
+		var seg := [line[i],line[i+1],width*0.5+0.4]
+		for x in range(-1,2):
+			for z in range(-1,2):
+				var cell := Vector2i(floori(line[i].x/8)+x,floori(line[i].y/8)+z)
+				if not paved_cells.has(cell): paved_cells[cell] = []
+				paved_cells[cell].append(seg)
+
+func drape_commit() -> void:
+	var m := StandardMaterial3D.new(); m.vertex_color_use_as_albedo = true; m.vertex_color_is_srgb = true
+	m.roughness = 0.95; m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	for key in drape_tools: inst(drape_tools[key].commit(),m)
+	drape_tools.clear()
+
+func sign_post(at: Vector3) -> void:
+	var low := hgt(at.x,at.z)
+	if at.y-low < 0.8 or at.y-low > 7.0: return
+	var m := BoxMesh.new(); m.size = Vector3(0.12,at.y-low+0.3,0.12)
+	var o := inst(m,mat(Color("6b4a2f")))
+	o.position = Vector3(at.x,(at.y+low-0.9)*0.5,at.z); o.visibility_range_end = 70.0
+	add_box(Vector2(at.x,at.z),0.0,Vector2(0.06,0.06),at.y-low)
+
+func sign_at(at: Vector3, text: String, post := false) -> void:
+	if post: sign_post(at)
 	var l := Label3D.new(); l.text = text; l.position = at; l.pixel_size = 0.008; l.outline_size = 10
-	l.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y; l.modulate = Color("fff0c8"); l.visibility_range_end = 70
+	l.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y; l.modulate = Color("fff0c8"); l.visibility_range_end = 70; l.visibility_range_begin = 3.0
 	add_child(l)
 
 func build_story(boxes: Array, lamps: Array) -> void:
@@ -184,7 +296,7 @@ func build_story(boxes: Array, lamps: Array) -> void:
 		if not call("can_place",p.x,p.z,1.0): continue
 		var k := 0.3+hash2(i,14)*0.7
 		if i%3 == 0: part(rocks,p,a,Vector3(0,0.1,0),Vector3(k,k*0.6,k*0.8),"7d776c")
-		else: part(bushes,p,a,Vector3.ZERO,Vector3.ONE*(k+0.3),["ffffff","e6e6c8","d8f0d0"][i%3])
+		else: part(bushes,p,a,Vector3.ZERO,Vector3.ONE*(k+0.3),["ffffff","e6e6c8","d8f0d0"][i%3],false)
 	var plain := StandardMaterial3D.new(); plain.vertex_color_use_as_albedo = true; plain.vertex_color_is_srgb = true; plain.roughness = 1.0
 	var low := SphereMesh.new(); low.radius = 0.7; low.height = 1.4; low.radial_segments = 6; low.rings = 2
 	batch(call("stone",10,0.7,0.8),plain,rocks,"clutter")
@@ -200,14 +312,14 @@ func build_lakeside(boxes: Array) -> void:
 		var base := Vector3(p.x,1.2,p.y)
 		part(boxes,base,h,Vector3(0,0.4,0),Vector3(0.14,0.8,0.14),"8f9498")
 		var mid := (p+q)*0.5
-		part(boxes,Vector3(mid.x,1.2,mid.y),h,Vector3(0,0.68,0),Vector3(0.07,0.24,p.distance_to(q)),"c4c9cc")
+		drape(boxes,Vector3(mid.x,1.2,mid.y),h,Vector3(0,0.68,0),Vector3(0.07,0.24,p.distance_to(q)),"c4c9cc")
 	# semak rimbun di antara jalan dan air
 	var shrubs := []
 	for i in 520:
 		var p := lake_point(i*TAU/520.0+hash2(i,51)*0.01,75.0+hash2(i,52)*3.0)
 		if absf(shore_angle(p.x,p.y)) < 0.2 or branch_dist(p) < 9.0: continue
 		var k := 0.7+hash2(i,53)*1.3
-		part(shrubs,Vector3(p.x,hgt(p.x,p.y),p.y),hash2(i,54)*TAU,Vector3.ZERO,Vector3.ONE*k,["ffffff","dcecc8","f0f0d0"][i%3])
+		part(shrubs,Vector3(p.x,hgt(p.x,p.y),p.y),hash2(i,54)*TAU,Vector3.ZERO,Vector3.ONE*k,["ffffff","dcecc8","f0f0d0"][i%3],false)
 	var sm := StandardMaterial3D.new(); sm.vertex_color_use_as_albedo = true; sm.vertex_color_is_srgb = true; sm.roughness = 1.0
 	batch(call("bush",1),sm,shrubs,"clutter")
 	# cermin tikungan
@@ -232,7 +344,7 @@ func build_lakeside(boxes: Array) -> void:
 			tree.append([ball(2.4+hash2(n,5),3.4),c-at,"2f5c34" if k%2 == 0 else "46763a"])
 			if k%2 == 0: part(boxes,c,0.0,Vector3(0,-3.0,0),Vector3(0.06,3.6,0.06),"6b5a40")
 		var big := inst(call("compose",tree),null); big.position = at; big.visibility_range_end = 450.0
-	sign_at(Vector3(LINK_A.x+12.0,4.5,LINK_A.y+6.0),"Danau Ranau")
+	sign_at(Vector3(LINK_A.x+12.0,4.5,LINK_A.y+6.0),"Danau Ranau",true)
 
 func build_coast(boxes: Array) -> void:
 	var tinted := mat(Color.WHITE,true)
@@ -243,7 +355,7 @@ func build_coast(boxes: Array) -> void:
 		# tembok batu dan patok belang di sisi laut
 		if absf(a-(SEA_A-0.06))*r2(a) < 5.0: continue  # celah jalan turun ke pantai
 		var wall := road_point(a,r2(a)+7.2-rr(a))
-		part(boxes,wall,h,Vector3(0,0.35,0),Vector3(0.6,0.7,r2(a)*0.68/150.0+0.3),"9a9384")
+		drape(boxes,wall,h,Vector3(0,0.35,0),Vector3(0.6,0.7,r2(a)*0.68/150.0+0.3),"9a9384")
 		if i%3 == 0:
 			var post := road_point(a,r2(a)+6.3-rr(a))
 			part(boxes,post,h,Vector3(0,0.45,0),Vector3(0.28,0.9,0.28),"f2c029")
@@ -257,8 +369,9 @@ func build_coast(boxes: Array) -> void:
 			crowns.append([Transform3D(Basis.from_scale(Vector3(2.6,1.7,2.6)),cliff+Vector3.UP*high),Color("3f6b32")])
 		if i%7 == 0:
 			var at := road_point(a,r2(a)+52.0+hash2(i,22)*16.0-rr(a))
+			add_box(Vector2(at.x,at.z),0.0,Vector2(0.3,0.3),5.0)
 			shore[int(hash2(i,24)*2.0)%2].append([Transform3D(Basis(Vector3.UP,hash2(i,23)*TAU),at),Color.WHITE])
-	sign_at(road_point(SEA_A-0.33,r2(SEA_A-0.33)-7.0-rr(SEA_A-0.33))+Vector3.UP*3.0,"Pantai Senja")
+	sign_at(road_point(SEA_A-0.33,r2(SEA_A-0.33)-7.0-rr(SEA_A-0.33))+Vector3.UP*3.0,"Pantai Senja",true)
 	var unit := ball(1.0,2.0)
 	batch(unit,tinted,cliffs,"",0,500.0)
 	batch(unit,tinted,crowns,"",0,400.0)
@@ -290,7 +403,7 @@ func build_villages(boxes: Array, lamps: Array) -> void:
 		var half: int = v[1]
 		var town := half == 4
 		fountain(road_point(mid,r2(mid)+14.0-rr(mid)))
-		sign_at(road_point(mid-0.05,r2(mid)-7.0-rr(mid))+Vector3.UP*3.0,"Kota" if town else "Desa")
+		sign_at(road_point(mid-0.05,r2(mid)-7.0-rr(mid))+Vector3.UP*3.0,"Kota" if town else "Desa",true)
 		n += 30 if town else 14  # warga ada di warga.gd; n dijaga supaya tinggi ruko tetap
 		if town:  # deretan ruko bertingkat di belakang rumah
 			for k in range(-4,5):
@@ -327,7 +440,7 @@ func build_extras(boxes: Array, lamps: Array, small: Array) -> void:
 				if absi(k) < 4 or on_spoke(a,r2(a)+side,7.0): continue
 				var p := road_point(a,r2(a)+side-rr(a))
 				part(small,p,-a,Vector3(0,0.45,0),Vector3(0.1,0.9,0.1),"b49a62")
-				part(small,p,-a,Vector3(0,0.65,0),Vector3(0.06,0.08,1.8),"c8ad72")
+				drape(small,p,-a,Vector3(0,0.65,0),Vector3(0.06,0.08,1.8),"c8ad72")
 		# sawah di belakang desa
 		for i in range(-3,4):
 			for j in 3:
@@ -335,17 +448,20 @@ func build_extras(boxes: Array, lamps: Array, small: Array) -> void:
 				var off := r2(a)-36.0-j*9.0
 				if on_spoke(a,off,10.0): continue
 				var p := road_point(a,off-rr(a))
-				part(small,p,-a,Vector3(0,0.0,0),Vector3(8.4,0.3,8.4),"6b5a3a")
+				drape(small,p,-a,Vector3(0,0.0,0),Vector3(8.4,0.3,8.4),"6b5a3a")
 				for x in range(-3,4):
 					for z in range(-3,4):
-						part(small,p,-a,Vector3(x*1.1,0.4,z*1.1),Vector3(0.22,0.5,0.22),"b7c24a" if j == 1 else "6f9a3c")
+						var w := p+Basis(Vector3.UP,-a)*Vector3(x*1.1,0,z*1.1)
+						part(small,Vector3(w.x,hgt(w.x,w.z),w.z),-a,Vector3(0,0.4,0),Vector3(0.22,0.5,0.22),"b7c24a" if j == 1 else "6f9a3c",false)
 
 func fountain(at: Vector3) -> void:
 	var shape := []
 	for d in [[4.0,0.7,0.35],[0.5,2.4,1.2],[1.4,0.3,2.3]]:  # radius, tinggi, posisi y
 		shape.append([cylinder(d[0],d[0],d[1],12),Vector3.UP*d[2],"b8b0a0"])
 	shape.append([cylinder(3.6,3.6,0.1,12),Vector3.UP*0.72,"4fa8c8"])  # air kolam
+	shape.append([cylinder(4.0,4.0,1.6,12),Vector3.DOWN*0.79,"b8b0a0"])  # pondasi di lereng
 	var base := inst(call("compose",shape),null); base.position = at; base.visibility_range_end = 250.0
+	add_box(Vector2(at.x,at.z),0.0,Vector2(3.6,3.6),1.0)
 	var jet := CPUParticles3D.new()
 	var drop := BoxMesh.new(); drop.size = Vector3.ONE*0.12; drop.material = mat(Color("d8f2ff"))
 	jet.mesh = drop; jet.amount = 60; jet.lifetime = 1.1
@@ -479,7 +595,7 @@ func apply_light(dt: float) -> void:
 	lamp_mat.emission_energy_multiplier = night*2.0+(lamps-night)
 	headlight.light_energy = lamps*7.0; headlight.visible = lamps > 0.05
 	var glow := lerpf(a[10],b[10],w)*(1.0-cover*0.4)
-	tree_mat().set_shader_parameter("glow",glow)
+	for m in tree_mats(): m.set_shader_parameter("glow",glow)
 	grass_mat.set_shader_parameter("glow",glow*0.7)
 	rain.emitting = rain_mix > 0.25
 	road_mat.roughness = lerpf(0.95,0.22,rain_mix); road_mat.metallic = 0.3*rain_mix
@@ -528,13 +644,13 @@ func build_detail(plain: Material) -> void:
 		var a := hash2(i,31)*TAU
 		var p := road_point(a,(6.6+hash2(i,32)*5.0)*(1.0 if i%2 == 0 else -1.0))
 		if reserved(p.x,p.z,1.0) or depth_at(p.x,p.z) > -0.3 or road_dist(p.x,p.z) < 6.2: continue
-		part(flowers,p,a,Vector3(0,0.15,0),Vector3(0.03,0.3,0.03),"4f7a2c")
-		part(flowers,p,a,Vector3(0,0.33,0),Vector3(0.14,0.08,0.14),["f4e04d","f08a9b","ffffff","e8622c"][i%4])
+		part(flowers,p,a,Vector3(0,0.15,0),Vector3(0.03,0.3,0.03),"4f7a2c",false)
+		part(flowers,p,a,Vector3(0,0.33,0),Vector3(0.14,0.08,0.14),["f4e04d","f08a9b","ffffff","e8622c"][i%4],false)
 	for i in 900:  # alang-alang dan teratai di danau
 		var q := lake_point(hash2(i,41)*TAU,38.0+hash2(i,42)*28.0)
 		var y := ground(q.x,q.y)
-		if y < -1.4 and i%5 == 0: part(pads,Vector3(q.x,-1.9,q.y),i,Vector3.ZERO,Vector3(0.6,0.03,0.6),"4f8a3a")
-		elif y > -2.5 and y < -1.2: part(reeds,Vector3(q.x,y,q.y),i,Vector3(0,0.7,0),Vector3(0.07,1.4+hash2(i,43),0.07),"7d8f3c")
+		if y < -1.4 and i%5 == 0: part(pads,Vector3(q.x,-1.9,q.y),i,Vector3.ZERO,Vector3(0.6,0.03,0.6),"4f8a3a",false)
+		elif y > -2.5 and y < -1.2: part(reeds,Vector3(q.x,y,q.y),i,Vector3(0,0.7,0),Vector3(0.07,1.4+hash2(i,43),0.07),"7d8f3c",false)
 	batch(box,plain,fine+flowers+reeds+pads,"clutter")  # mesh dan material sama: 1 draw call per petak
 	var hull := BoxMesh.new(); hull.size = Vector3(1.2,0.35,3.4)
 	var bow := PrismMesh.new(); bow.size = Vector3(1.2,0.9,0.35)
@@ -662,6 +778,6 @@ func build_destinations(plain: Material) -> void:
 		big_sign(c3+Vector3.UP*4.6,zone[0])
 		var line: PackedVector2Array = branches[n]
 		var s := line[3]
-		sign_at(Vector3(s.x+6.5,hgt(s.x+6.5,s.y)+2.6,s.y),"Ke "+zone[0])
+		sign_at(Vector3(s.x+6.5,hgt(s.x+6.5,s.y)+2.6,s.y),"Ke "+zone[0],true)
 	var box := BoxMesh.new()
 	batch(box,plain,wood); batch(box,lamp_mat,lamps)

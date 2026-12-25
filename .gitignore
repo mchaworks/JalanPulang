@@ -6,3 +6,4 @@ addons/godot-livekit/
 android/
 *.apk
 .env
+rust/target/

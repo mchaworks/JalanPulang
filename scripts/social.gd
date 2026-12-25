@@ -21,6 +21,8 @@ var station := 0; var radio_phase := 0.0; var radio_sample := 0
 var bar: HBoxContainer; var last_leader := ""
 var camp := Vector3.ZERO; var fire: OmniLight3D
 var photo := false; var old_cam := 1
+const Kamera := preload("res://scripts/ui/kamera.gd")
+var kamera: Control; var jepret_sibuk := false; var jari := {}
 var note_t := 0.0; var save_t := 0.0; var known_mates := 0
 
 func button(parent: Node, t: String, f: Callable) -> Button:
@@ -41,7 +43,7 @@ func social_start() -> void:
 	var box := GridContainer.new(); box.columns = 2; col.add_child(box); menu_grid = box
 	box.add_theme_constant_override("h_separation",8); box.add_theme_constant_override("v_separation",8)
 	Ui.primary(button(box,"Lanjut",func(): Ui.toggle(menu)))
-	button(box,"Mode foto",func(): set_photo(true))
+	button(box,"Kamera",func(): set_photo(true))
 	leader_btn = button(box,"Pimpin convoy",convoy.toggle_lead)
 	radio_btn = button(box,"Radio: mati",func():
 		set_station((station+1)%STATIONS.size())
@@ -65,13 +67,13 @@ func social_start() -> void:
 	photo_bar = HBoxContainer.new(); photo_bar.visible = false; layer.add_child(photo_bar)
 	photo_bar.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
 	photo_bar.grow_horizontal = Control.GROW_DIRECTION_BOTH; photo_bar.offset_top = -52
-	button(photo_bar,"Jepret",snap)
-	button(photo_bar,"Selesai",func(): set_photo(false))
+	kamera = Kamera.new(); kamera.visible = false; layer.add_child(kamera); layer.move_child(kamera,0)
+	kamera.jepret.connect(snap); kamera.selesai.connect(func(): set_photo(false))
 	var gen := AudioStreamGenerator.new(); gen.mix_rate = 22050; gen.buffer_length = 0.15
 	var p := AudioStreamPlayer.new(); p.stream = gen; p.volume_db = -12; add_child(p); p.play()
 	radio = p.get_stream_playback()
 	var skin := Ui.theme()
-	for c in [menu,info,note,photo_bar,rest_btn]: c.theme = skin
+	for c in [menu,info,note,photo_bar,rest_btn,kamera]: c.theme = skin
 	Ui.primary(rest_btn); Ui.chip(info); Ui.chip(note,16)
 	info.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 	info.grow_horizontal = Control.GROW_DIRECTION_BOTH; info.offset_top = 92
@@ -169,32 +171,51 @@ func set_photo(on: bool) -> void:
 	if on == photo: return
 	photo = on; menu.visible = false; room_ui.panel.visible = false
 	if on:
-		old_cam = cam_mode; cam_mode = 0
+		old_cam = cam_mode; cam_mode = 1; kamera.atur_zoom(1.0)
 	else: cam_mode = old_cam
 	look = Vector2.ZERO
 	hud.visible = not on; bar.visible = not on; room_ui.status.visible = not on
-	info.visible = false; photo_bar.visible = on
+	info.visible = false; photo_bar.visible = on; kamera.visible = on; jari.clear()
 	if on: Ui.appear(photo_bar)
 	hud.set_process_input(not on); hud.touches.clear()
 	hud.stick = Vector2.ZERO; hud.stick_id = -1; hud.look_id = -1
 
+# satu jari menoleh, dua jari cubit untuk zoom
 func _input(e: InputEvent) -> void:
-	if photo and e is InputEventScreenDrag:
-		look.x -= e.relative.x*0.006
-		look.y = clampf(look.y-e.relative.y*0.005,-1,1)
+	if not photo: return
+	if e is InputEventScreenTouch:
+		if e.pressed and not kamera.kena(e.position): jari[e.index] = e.position
+		else: jari.erase(e.index)
+	elif e is InputEventScreenDrag and jari.has(e.index):
+		if jari.size() >= 2:
+			var titik := jari.values()
+			var lama: float = titik[0].distance_to(titik[1])
+			jari[e.index] = e.position
+			titik = jari.values()
+			if lama > 1.0: kamera.atur_zoom(kamera.zoom*titik[0].distance_to(titik[1])/lama)
+		else:
+			look.x -= e.relative.x*0.006/kamera.zoom
+			look.y = clampf(look.y-e.relative.y*0.005/kamera.zoom,-1,1)
 
 func snap() -> void:
-	photo_bar.visible = false; note.visible = false
+	if jepret_sibuk or not photo: return
+	jepret_sibuk = true
+	photo_bar.visible = false; note.visible = false; kamera.visible = false
+	await get_tree().process_frame
 	await RenderingServer.frame_post_draw
-	var path := "user://foto_%d.png" % int(Time.get_unix_time_from_system())
-	var err := get_viewport().get_texture().get_image().save_png(path)
-	photo_bar.visible = photo
-	if err == OK:
+	var layar := get_viewport().get_texture().get_image()
+	kamera.bunyi.play()
+	var flash := ColorRect.new(); flash.color = Color(1,1,1,0.8); flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	note.get_parent().add_child(flash); flash.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var t := flash.create_tween(); t.tween_property(flash,"modulate:a",0.0,0.35); t.tween_callback(flash.queue_free)
+	var hasil: Image = await kamera.cetak(layar)
+	var pesan: String = kamera.simpan(hasil)
+	photo_bar.visible = photo; kamera.visible = photo
+	if pesan != "Foto gagal disimpan":
 		journal["photos"] = int(journal["photos"])+1; save_journal()
-		toast("Foto tersimpan")
-		var flash := ColorRect.new(); flash.color = Color(1,1,1,0.8); flash.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		note.get_parent().add_child(flash); flash.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		var t := flash.create_tween(); t.tween_property(flash,"modulate:a",0.0,0.35); t.tween_callback(flash.queue_free)
+	kamera.tampil(hasil)
+	toast(pesan)
+	jepret_sibuk = false
 
 func play_radio() -> void:
 	# nada dibentuk dari jam, jadi semua pemain mendengar bagian yang sama

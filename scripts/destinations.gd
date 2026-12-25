@@ -29,6 +29,14 @@ func put(list: Array, fw: float, sd: float, o: Vector3, s: Vector3, c: String) -
 	var p := pt(fw,sd)
 	part(list,Vector3(p.x,hgt(p.x,p.y),p.y),atan2(dir.x,dir.y),o,s,c)
 
+func lay(list: Array, fw: float, sd: float, o: Vector3, s: Vector3, c: String) -> void:
+	var p := pt(fw,sd)
+	drape(list,Vector3(p.x,0,p.y),atan2(dir.x,dir.y),o,s,c)
+
+func rail(a: Vector2, b: Vector2, y: float, c: String) -> void:
+	var d := b-a; var mid := (a+b)*0.5
+	drape([],Vector3(mid.x,0,mid.y),atan2(-d.y,d.x),Vector3(0,y,0),Vector3(d.length()+0.1,0.1,0.1),c)
+
 func block(fw: float, sd: float, r: float) -> void: round_blocks.append([pt(fw,sd),r])
 
 func bench(fw: float, sd: float, w := 2.0) -> void:  # menghadap depan
@@ -44,7 +52,7 @@ func fence(fw: float, half: int) -> void:  # pagar melengkung di sisi pemandanga
 	for i in range(-half,half+1):
 		var f := fw-i*i*0.12
 		put(wood_list,f,i*2.0,Vector3(0,0.55,0),Vector3(0.16,1.1,0.16),"72503a")
-		if i < half: put(wood_list,f-(2*i+1)*0.06,i*2.0+1.0,Vector3(0,0.95,0),Vector3(2.1,0.1,0.1),"72503a")
+		if i < half: rail(pt(f,i*2.0),pt(fw-(i+1)*(i+1)*0.12,(i+1)*2.0),0.95,"72503a")
 		block(f,i*2.0,0.5); block(f-(2*i+1)*0.06,i*2.0+1.0,0.6)
 
 func boulder(fw: float, sd: float, k: float) -> void:
@@ -56,8 +64,8 @@ func bintang() -> void:
 	for sd in [-6.0,-2.0,2.0]: bench(15.0,sd)
 	for sd in [-11.0,11.0]: lamp(14.0,sd); lamp(-6.0,sd*0.8)
 	for i in 9: boulder(4.0+hash2(i,71)*13.0,(9.0+hash2(i,72)*6.0)*(1 if i%2 else -1),0.8+hash2(i,73))
-	for i in 9: put(wood_list,2.0+i*1.6,7.0,Vector3(0,0.04,0),Vector3(2.0,0.08,1.3),"a49c8d")
-	sign_at(Vector3(pt(18,5).x,hgt(pt(18,5).x,pt(18,5).y)+1.8,pt(18,5).y),"Spot foto lembah")
+	ribbon([pt(1.0,7.0),pt(15.5,7.0)],2.0,0.08,"a49c8d")
+	sign_at(Vector3(pt(18,5).x,hgt(pt(18,5).x,pt(18,5).y)+1.8,pt(18,5).y),"Spot foto lembah",true)
 
 func angin() -> void:
 	var fw := 6.0; var sd := -10.0  # menara pandang
@@ -90,6 +98,7 @@ func pinus() -> void:
 		var k := 0.7+hash2(i,93)*0.8
 		list.append(Transform3D(Basis(Vector3.UP,hash2(i,94)*TAU).scaled(Vector3(k,k*(0.85+hash2(i,95)*0.4),k)),Vector3(p.x,hgt(p.x,p.y)-0.2,p.y)))
 		trees[Vector2i(floori(p.x/4),floori(p.y/4))] = p
+		add_box(p,0.0,Vector2(0.3,0.3),5.0)
 	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = true
 	mm.mesh = mesh; mm.instance_count = list.size()/2
 	for i in list.size()/2:
@@ -112,13 +121,13 @@ func pinus() -> void:
 	for sd in [-14.0,-9.0]: put(roof_list,12.0,sd,Vector3(0,0.7,0),Vector3(2.4,1.4,2.6),"c1663d")
 
 func ilalang() -> void:
-	for i in 22: put(wood_list,2.0+i*1.5,sin(i*0.35)*3.0,Vector3(0,0.05,0),Vector3(1.6,0.1,1.7),"987451")
+	ribbon(range(23).map(func(i): return pt(2.0+i*1.5,sin(i*0.35)*3.0)),1.6,0.1,"987451")
 	bench(35.0,3.0); bench(35.0,-2.0); lamp(33.0,6.0)
 	for i in 10: boulder(10.0+hash2(i,101)*40.0,(8.0+hash2(i,102)*25.0)*(1 if i%2 else -1),0.6+hash2(i,103))
 	var p := pt(38,-12); var at := Vector3(p.x,hgt(p.x,p.y),p.y)  # pohon tunggal
 	var big := inst(tree_round(),tree_mat(),true); big.position = at; big.scale = Vector3(2.6,2.1,2.6)
 	round_blocks.append([p,1.0])
-	sign_at(at+Vector3(0,3.0,0),"Pohon Teduh")
+	sign_at(at+Vector3(0,3.0,0),"Pohon Teduh",true)
 	meadow(origin,110.0,3200,1.1,0.18,"8a8f45","c9a45a")
 
 func meadow(mid: Vector2, radius: float, count: int, height: float, wind: float, a: String, b: String) -> void:
@@ -160,8 +169,7 @@ void fragment(){ ALBEDO = mix(base,tip,h*(0.5+tone)); NORMAL = (VIEW_MATRIX*vec4
 func pantai() -> void:
 	var a := SEA_A-0.06
 	dir = Vector2(cos(a),sin(a)); origin = dir*r2(a)  # fw = meter dari jalan ke arah laut
-	for i in 40:  # jalan setapak turun
-		put(wood_list,6.5+i*1.3,sin(i*0.2)*1.5,Vector3(0,0.12,0),Vector3(2.4,0.12,1.4),"987451")
+	ribbon(range(40).map(func(i): return pt(6.5+i*1.3,sin(i*0.2)*1.5)),2.4,0.18,"987451")  # jalan setapak turun
 	for k in [-1,1]:  # dua warung seafood
 		var sd: float = k*11.0
 		for x in [-2.6,2.6]:
@@ -187,7 +195,7 @@ func pantai() -> void:
 	var y := SEA_Y+1.0  # dermaga kayu, bisa diinjak
 	for i in 26:
 		var p := pt(80.0+i*1.2,-16.0)
-		part(wood_list,Vector3(p.x,y-0.08,p.y),atan2(dir.x,dir.y),Vector3.ZERO,Vector3(3.0,0.16,1.12),"72503a" if i%2 else "83603f")
+		part(wood_list,Vector3(p.x,y-0.08,p.y),atan2(dir.x,dir.y),Vector3.ZERO,Vector3(3.0,0.16,1.12),"72503a" if i%2 else "83603f",false)
 		if i%4 == 0:
 			for x in [-1.3,1.3]: part(wood_list,Vector3(p.x,y-1.8,p.y),atan2(dir.x,dir.y),Vector3(x,0,0),Vector3(0.22,3.6,0.22),"4a3320")
 	decks.append([pt(79.4,-16),pt(110.6,-16),1.5,y])
@@ -201,7 +209,7 @@ func polisi_tidur() -> void:  # di kedua ujung desa dan kota
 			bumps.append([p,along])
 			for i in 10:  # belang kuning hitam
 				var q := p+p.normalized()*(-4.5+i)
-				part(wood_list,Vector3(q.x,road_info(q.x,q.y).y+0.17,q.y),atan2(along.x,along.y),Vector3.ZERO,Vector3(1.0,0.07,0.8),"f0b429" if i%2 else "333333")
+				part(wood_list,Vector3(q.x,road_info(q.x,q.y).y+0.17,q.y),atan2(along.x,along.y),Vector3.ZERO,Vector3(1.0,0.07,0.8),"f0b429" if i%2 else "333333",false)
 
 func commit() -> void:
 	var plain := StandardMaterial3D.new(); plain.vertex_color_use_as_albedo = true; plain.vertex_color_is_srgb = true; plain.roughness = 0.95

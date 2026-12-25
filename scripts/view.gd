@@ -7,6 +7,11 @@ func update_camera(dt: float, at: Vector3) -> void:
 		cam.position.y = maxf(cam.position.y,hgt(cam.position.x,cam.position.z)+0.8)
 		cam.look_at(at+Vector3.UP*1.1)
 		return
+	if photo:  # mata kamera: berdiri atau di atas motor
+		cam.global_position = ppos+Vector3.UP*1.6 if foot else body.global_transform*Vector3(0,1.56,-0.02)
+		cam.global_rotation = Vector3(look.y,(pyaw if foot else yaw)+PI+look.x,0)
+		cam.fov = kamera.fov()
+		return
 	var jumped := cam.position.distance_to(at) > 15.0
 	cam_yaw = yaw if jumped or foot else lerp_angle(cam_yaw,yaw,minf(1.0,dt*7.0))
 	var speed := 0.0 if foot else vel.length()
@@ -34,7 +39,7 @@ func update_camera(dt: float, at: Vector3) -> void:
 		for i in range(2,11):
 			var probe := at.lerp(goal,i/10.0); var q := Vector2(probe.x,probe.z)
 			var cell := Vector2i(floori(q.x/4),floori(q.y/4)); var gy := hgt(q.x,q.y)
-			var blocked: bool = probe.y < gy+3.5 and (solid(q) or (trees.has(cell) and q.distance_to(trees[cell]) < 0.7))
+			var blocked: bool = probe.y < gy+3.5 and (solid(q,true) or (trees.has(cell) and q.distance_to(trees[cell]) < 0.7))
 			if blocked or probe.y < gy+0.25:
 				clear = (i-1)/10.0; break
 		cam_pull = clear if jumped or clear < cam_pull else move_toward(cam_pull,clear,dt*0.8)

@@ -92,7 +92,7 @@ func build_extra_detail() -> void:
 		if absf(t) < 0.22 or noise(i/7.0,11.0) < 0.45: continue
 		var p := lake_point(t,52.0-shore_warp(t)+hash2(i,141)*5.0)
 		var k := 0.4+hash2(i,142)*1.1
-		part(rocks if i%3 else tall,Vector3(p.x,hgt(p.x,p.y),p.y),hash2(i,143)*TAU,Vector3(0,k*0.25,0),Vector3(k,k*0.7,k) if i%3 else Vector3(k,k*1.6,k),"7d776c" if i%3 else "355b3d")
+		part(rocks if i%3 else tall,Vector3(p.x,hgt(p.x,p.y),p.y),hash2(i,143)*TAU,Vector3(0,k*0.25,0),Vector3(k,k*0.7,k) if i%3 else Vector3(k,k*1.6,k),"7d776c" if i%3 else "355b3d",i%3 != 0)
 	var plain := StandardMaterial3D.new(); plain.vertex_color_use_as_albedo = true; plain.vertex_color_is_srgb = true; plain.roughness = 0.95
 	batch(call("stone",4,0.3,0.6),plain,rocks,"clutter")
 	batch(call("bush",0),plain,tall,"clutter")

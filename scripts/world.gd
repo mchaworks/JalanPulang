@@ -20,11 +20,18 @@ func quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, col: 
 func chunk_data(cx: int, cz: int) -> Dictionary:
 	var h := PackedFloat32Array(); h.resize(33*33)
 	var x0 := -1350.0+cx*225; var z0 := -1350.0+cz*225
-	for i in 33:
-		for j in 33: h[i*33+j] = hgt_raw(x0+(i-1)*7.5,z0+(j-1)*7.5)
+	if native != null: h = native.chunk_heights(x0,z0)
+	else:
+		for i in 33:
+			for j in 33: h[i*33+j] = hgt_raw(x0+(i-1)*7.5,z0+(j-1)*7.5)
 	return {"near":chunk_arrays(h,x0,z0,1,6.0),"far":chunk_arrays(h,x0,z0,2,10.0)}
 
 func chunk_arrays(h: PackedFloat32Array, x0: float, z0: float, s: int, drop: float) -> Array:
+	if native != null:
+		var m: Array = native.chunk_arrays(h,x0,z0,s,drop)
+		var a := []; a.resize(Mesh.ARRAY_MAX)
+		a[Mesh.ARRAY_VERTEX] = m[0]; a[Mesh.ARRAY_NORMAL] = m[1]; a[Mesh.ARRAY_COLOR] = m[2]; a[Mesh.ARRAY_INDEX] = m[3]
+		return a
 	var n := 30/s+1
 	var v := PackedVector3Array(); var nm := PackedVector3Array(); var col := PackedColorArray(); var idx := PackedInt32Array()
 	for i in n:
@@ -262,6 +269,23 @@ func build_road() -> void:
 					if not crosses_other(grid,id,mid+across*e): strip.call(e-mk[1],e+mk[1],0.03,Color(mk[2]))
 			s0 = s1
 	for key in tools: inst(tools[key].commit(),road_mat)
+	var cap := SurfaceTool.new(); cap.begin(Mesh.PRIMITIVE_TRIANGLES); cap.set_normal(Vector3.UP)
+	for n in 4:
+		var line: PackedVector2Array = branches[n]
+		var end := line[line.size()-1]; var from := (end-line[line.size()-2]).angle()-PI/2.0
+		var type := road_type(7+n,end); var w: float = HALF[type]
+		# lapisan sama dengan sisi jalan: aspal, bahu kerikil, lereng turun, lalu garis tepi melengkung
+		var edge := maxf(w+1.1,6.0)
+		var bands := [[0.0,w,0.0,0.0,Color(SURFACE[type])],[w,edge,-0.04,-0.04,Color("8a7b62")],[edge,edge+1.6,-0.04,-0.65,Color("77694f")]]
+		if type == 0 or type == 1: bands.append([w-0.82,w-0.58,0.03,0.03,Color("e8e8e2")])
+		for i in 24:
+			var u := Vector2.from_angle(from+i*PI/24.0); var v := Vector2.from_angle(from+(i+1)*PI/24.0)
+			for band in bands:
+				var a := road_v(end+u*band[0],band[2]); var b := road_v(end+u*band[1],band[3])
+				var c := road_v(end+v*band[1],band[3]); var d := road_v(end+v*band[0],band[2])
+				for p in ([a,b,c] if band[0] == 0.0 else [a,b,c,a,c,d]):
+					cap.set_color(band[4]); cap.add_vertex(p)
+	inst(cap.commit(),road_mat)
 
 func build_lake() -> void:
 	var sh := Shader.new()
@@ -357,6 +381,7 @@ func build_vegetation() -> void:
 			var basis_t := Basis(Vector3.UP,hash2(ix+5,iz)*TAU).scaled(Vector3.ONE*size)
 			cells[key].append(Transform3D(basis_t,Vector3(x,footing(x,z,0.4*size)-0.15,z)))
 			trees[Vector2i(floori(x/4),floori(z/4))] = Vector2(x,z)
+			add_box(Vector2(x,z),0.0,Vector2(0.3,0.3)*size,5.0)
 	tree_cells(cells,func(key): return kinds[key.z],"trees_near")
 	# batang pohon jauh diteruskan ke bawah: tanah versi jauh lebih kasar, dan cemara tidak boleh melayang
 	var cheap := [solid_mesh([[cylinder(0.3,0.35,4.5,3),Vector3(0,0.0,0),"4f3a2a"],[cylinder(0,2.3,6.5,4),Vector3(0,5.0,0),"2d4a33"]]),
@@ -380,7 +405,8 @@ func tree_cells(cells: Dictionary, mesh_for: Callable, group: String) -> void:
 		var lo := Vector2(list[0].origin.x,list[0].origin.z); var hi := lo
 		for t in list:
 			lo = lo.min(Vector2(t.origin.x,t.origin.z)); hi = hi.max(Vector2(t.origin.x,t.origin.z))
-		o.set_meta("r",lo.distance_to(hi)*0.5)
+		o.set_meta("r",lo.distance_to(hi)*0.5); o.set_meta("mid",(lo+hi)*0.5)
+		if group == "trees_far": o.material_override = tree_mats()[2]
 		add_child(o); o.add_to_group(group)
 
 func grass_list(k: Vector2i, count: int) -> Array:
@@ -393,7 +419,7 @@ func grass_list(k: Vector2i, count: int) -> Array:
 		for b in count:
 			var gx := k.x*16+a*gap+hash2(k.x*20+a,k.y*20+b)*gap; var gz := k.y*16+b*gap+hash2(k.y*20+b,k.x*20+a)*gap
 			var p := Vector2(gx,gz)
-			if road_dist(gx,gz) <= 6.5 or lake_d(p) <= 62 or ranau_paved(p) or (river and on_river(gx,gz)) or at_sea(gx,gz,12.0): continue
+			if road_dist(gx,gz) <= 6.5 or lake_d(p) <= 62 or ranau_paved(p) or paved(p) or (river and on_river(gx,gz)) or at_sea(gx,gz,12.0): continue
 			if near.any(func(s): return s["kind"] != "pole" and s["p"].distance_to(p) < (9.5 if s["kind"] == "spbu" else 4.0)): continue
 			list.append(Transform3D(Basis(Vector3.UP,hash2(a,b)*6),Vector3(gx,hgt(gx,gz),gz)))
 	return list
@@ -429,14 +455,31 @@ func update_grass(at: Vector3) -> void:
 				grass_task = WorkerThreadPool.add_task(_grass_job.bind(grass_job))
 				return
 
-var _tree_mat: ShaderMaterial
+var _tree_mats: Array = []  # [dekat kamera, utuh, jauh]
+const TREE_CUT := "if (length(VERTEX) < 2.2) discard; "
 
-func tree_mat() -> ShaderMaterial:
-	if _tree_mat: return _tree_mat
-	var sh := Shader.new()
-	sh.code = "shader_type spatial; render_mode cull_disabled; uniform float glow = 0.12; void vertex(){ float k = max(VERTEX.y-1.5,0.0); VERTEX.x += sin(TIME*1.4+NODE_POSITION_WORLD.x+float(INSTANCE_ID))*0.012*k; } void fragment(){ vec3 c = COLOR.rgb; if (!OUTPUT_IS_SRGB) c = pow(c,vec3(2.2)); ALBEDO = c; EMISSION = c*glow; ROUGHNESS = 0.95; }"
-	_tree_mat = ShaderMaterial.new(); _tree_mat.shader = sh
-	return _tree_mat
+# discard bisa mematikan early-Z di GPU HP, jadi hanya petak dekat kamera yang memakainya
+func tree_mats() -> Array:
+	if not _tree_mats.is_empty(): return _tree_mats
+	var code := "shader_type spatial; render_mode cull_disabled; uniform float glow = 0.12; void vertex(){ float k = max(VERTEX.y-1.5,0.0); VERTEX.x += sin(TIME*1.4+NODE_POSITION_WORLD.x+float(INSTANCE_ID))*0.012*k; } void fragment(){ if (length(VERTEX) < 2.2) discard; vec3 c = COLOR.rgb; if (!OUTPUT_IS_SRGB) c = pow(c,vec3(2.2)); ALBEDO = c; EMISSION = c*glow; ROUGHNESS = 0.95; }"
+	var solid := code.replace(TREE_CUT,"")
+	# pohon jauh bentuknya tertutup: sisi belakang tidak perlu digambar
+	for c in [code,solid,solid.replace("render_mode cull_disabled;","render_mode cull_back;")]:
+		var sh := Shader.new(); sh.code = c
+		var m := ShaderMaterial.new(); m.shader = sh; _tree_mats.append(m)
+	return _tree_mats
+
+func tree_mat() -> ShaderMaterial: return tree_mats()[0]
+
+var tree_tick := 0
+func tree_step(eye: Vector3) -> void:
+	tree_tick = (tree_tick+1)%4
+	if tree_tick != 0: return
+	for o: MultiMeshInstance3D in get_tree().get_nodes_in_group("trees_near"):
+		var mid: Vector2 = o.get_meta("mid")
+		var near := mid.distance_to(Vector2(eye.x,eye.z)) < float(o.get_meta("r"))+16.0
+		var m: ShaderMaterial = tree_mats()[0 if near else 1]
+		if o.material_override != m: o.material_override = m
 
 func grain(m: StandardMaterial3D, scale: float, dark: float) -> void:  # tekstur butiran
 	var n := FastNoiseLite.new(); n.frequency = 0.04; n.fractal_octaves = 4

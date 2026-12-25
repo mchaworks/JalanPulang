@@ -109,6 +109,7 @@ func bamboo_groves() -> void:
 		var size: float = 0.75+game.hash2(i,174)*0.5
 		list.append([Transform3D(Basis(Vector3.UP,game.hash2(i,175)*TAU).scaled(Vector3.ONE*size),Vector3(p.x,y-0.15,p.y)),Color.WHITE])
 		game.trees[Vector2i(floori(p.x/4),floori(p.y/4))] = p
+		game.add_box(p,0.0,Vector2(0.4,0.4),5.0)
 		spots.append(p)
 	var mesh := bamboo()
 	game.batch(mesh,game.tree_mat(),list,"detail")

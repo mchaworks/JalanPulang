@@ -25,9 +25,9 @@ func build_area() -> void:
 	var b := []; var roof := []; var lamps := []
 	var put := func(x: float, z: float, o: Vector3, s: Vector3, c: String): part(b,Vector3(x,PAD_Y,z),0.0,o,s,c)
 	# parkir dan jalur ke dermaga
-	put.call(-2,66,Vector3(0,0.03,0),Vector3(10,0.06,16),"8d877c")
-	for i in 7: put.call(-2,59.5+i*2.2,Vector3(0,0.07,0),Vector3(4,0.02,0.1),"e8e2d0")
-	put.call(-17,90,Vector3(0,0.04,0),Vector3(46,0.08,3),"a49c8d")
+	drape(b,Vector3(-2,PAD_Y,66),0.0,Vector3(0,0.03,0),Vector3(10,0.06,16),"8d877c")
+	for i in 7: drape(b,Vector3(-2,PAD_Y,59.5+i*2.2),0.0,Vector3(0,0.09,0),Vector3(4,0.02,0.1),"e8e2d0")
+	drape(b,Vector3(-17,PAD_Y,90),0.0,Vector3(0,0.04,0),Vector3(46,0.08,3),"a49c8d")
 	# dermaga: papan, tiang, pagar satu sisi
 	for i in 38:
 		var x := DOCK.position.x+0.6+i*1.2
@@ -70,8 +70,8 @@ func build_area() -> void:
 	for p in [Vector2(-7.5,84),Vector2(-14,117),Vector2(-27,66)]: put.call(p.x,p.y,Vector3(0,0.4,0),Vector3(0.5,0.8,0.5),"355b3d")
 	put.call(1,84,Vector3(0,1.3,0),Vector3(0.15,1.2,2.2),"d6c7ac")
 	for z in [-1.0,1.0]: put.call(1,84,Vector3(0,0.9,z),Vector3(0.12,1.8,0.12),"72503a")
-	sign_at(Vector3(-40,PAD_Y+1.6,87),"Spot foto")
-	sign_at(Vector3(565,6.0,8),"Danau Ranau\n600 m")
+	sign_at(Vector3(-40,PAD_Y+1.6,87),"Spot foto",true)
+	sign_at(Vector3(565,6.0,8),"Danau Ranau\n600 m",true)
 	var plain := StandardMaterial3D.new(); plain.vertex_color_use_as_albedo = true; plain.vertex_color_is_srgb = true; plain.roughness = 0.95
 	for set_ in [[BoxMesh.new(),b],[PrismMesh.new(),roof]]:
 		batch_one(set_[0],plain,set_[1],"detail")
@@ -98,6 +98,7 @@ func build_shore_trees() -> void:
 			var basis_t := Basis(Vector3.UP,hash2(i,63)*TAU).scaled(Vector3(k,k*(0.8+hash2(i,64)*0.5),k))
 			entries.append([Transform3D(basis_t,Vector3(p.x,hgt(p.x,p.y)-0.2,p.y)),Color(0.8+hash2(i,65)*0.35,0.85+hash2(i,66)*0.25,0.85)])
 			trees[Vector2i(floori(p.x/4),floori(p.y/4))] = p
+			add_box(p,0.0,Vector2(0.3,0.3),4.0)
 		batch(mesh,tree_mat(),entries,"detail",1)
 
 # satu gunung: tapak lonjong, puncak miring, punggung bukit tak beraturan
@@ -197,8 +198,8 @@ func build_facilities() -> void:
 	var w := []; var glow := []
 	var put := func(x: float, z: float, o: Vector3, s: Vector3, c: String): part(w,Vector3(x,PAD_Y,z),0.0,o,s,c)
 	# jalan setapak parkir - gazebo - bangku
-	for i in 24: put.call(-6.0-i,62.0,Vector3(0,0.05,0),Vector3(0.85,0.08,1.6),"b0a793")
-	for i in 30: put.call(-25.0,65.0+i*1.8,Vector3(0,0.05,0),Vector3(1.6,0.08,1.55),"b0a793")
+	ribbon([Vector2(-5.5,62),Vector2(-29.5,62)],1.6,0.09,"b0a793")
+	ribbon([Vector2(-25,64),Vector2(-25,118)],1.6,0.09,"b0a793")
 	# warung: rak pajang, gelas, lampu gantung
 	for y in [1.1,1.7,2.3]:
 		put.call(-8.5,112.5,Vector3(0,y,0),Vector3(0.4,0.07,6.0),"72503a")

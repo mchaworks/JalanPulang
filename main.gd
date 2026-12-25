@@ -25,6 +25,7 @@ func _ready() -> void:
 	cam.fov = 72; cam.near = 0.12; cam.far = 2500; add_child(cam); cam.current = true
 	await get_tree().process_frame
 	await scenery_start()
+	drape_commit()
 	var life := preload("res://scripts/world/ranau_life.gd").new(); life.game = self; add_child(life)
 	hud = load("res://hud.gd").new(); hud.game = self
 	var layer := CanvasLayer.new(); add_child(layer); layer.add_child(hud)
@@ -61,12 +62,13 @@ func _process(delta: float) -> void:
 	parts["front"].rotation.y = steer*0.35/(1+vel.length()/15)+susp_fv*0.012*shake_amt  # setang ikut bergetar halus
 	var rider: Node3D = parts["rider"]
 	rider.visible = not foot and (cam_mode != 1 or in_menu)
-	parts["tangan"].visible = not foot and cam_mode == 1 and not in_menu
+	parts["tangan"].visible = not foot and cam_mode == 1 and not in_menu and not photo
 	ped.visible = foot and (cam_mode == 0 or in_menu); ped.position = ppos; ped.rotation.y = pyaw
 	var at := ppos if foot else pos
 	update_camera(dt,at)
 	terrain_step()
 	update_grass(at)
+	tree_step(cam.global_position)
 	send_state(dt)
 	scenery(dt)
 	social(dt)
