@@ -79,7 +79,9 @@ func build_roadside() -> void:
 				for k in 4: part(boxes,p,h,Vector3(-1.1+k*0.72,1.25,3.6),Vector3(0.5,0.65,0.04),["c94f4f","e8e2d0","4f6fa8","d9a53f"][k])
 			if warung:
 				part(boxes,p,h,Vector3(2.3 if site["off"] < 0 else -2.3,0.45,0),Vector3(0.5,0.1,2.6),"6b4a2f")
+			house_detail(lamps,p,h,front,warung,i)
 		elif site["kind"] == "spbu":
+			spbu_detail(boxes,lamps,p,h)
 			part(boxes,p,h,Vector3(0,0.05,0),Vector3(9,0.3,12),"8d8d88")
 			for x in [-3.0,3.0]:
 				for z in [-4.0,4.0]:
@@ -88,17 +90,25 @@ func build_roadside() -> void:
 			part(lamps,p,h,Vector3(0,4.33,0),Vector3(5,0.08,7),"fff0c0")
 			for z in [-2.0,2.0]:
 				part(boxes,p,h,Vector3(0,0.9,z),Vector3(0.6,1.5,0.9),"c84632")
+	await get_tree().process_frame
 	build_story(boxes,lamps)
+	await get_tree().process_frame
 	build_villages(boxes,lamps)
+	await get_tree().process_frame
 	build_lakeside(boxes)
+	await get_tree().process_frame
 	build_coast(boxes)
+	await get_tree().process_frame
 	build_clouds()
+	await get_tree().process_frame
 	build_bridge(boxes)
 	build_wires(tops)
 	var plain := StandardMaterial3D.new(); plain.vertex_color_use_as_albedo = true; plain.roughness = 0.95
 	lamp_mat.vertex_color_use_as_albedo = true; lamp_mat.emission_enabled = true; lamp_mat.emission = Color("ffb347")
 	var box := BoxMesh.new(); var prism := PrismMesh.new()
 	batch(box,plain,boxes); batch(prism,plain,roofs); batch(box,lamp_mat,lamps)
+	build_detail(plain)
+	build_destinations(plain)
 
 func sign_at(at: Vector3, text: String) -> void:
 	var l := Label3D.new(); l.text = text; l.position = at; l.pixel_size = 0.008; l.outline_size = 10
@@ -139,7 +149,8 @@ func build_story(boxes: Array, lamps: Array) -> void:
 		else: part(bushes,p,a,Vector3(0,k*0.35,0),Vector3(k*1.3,k,k*1.3),["55702f","6c8236","8a8a3a"][i%3])
 	var plain := StandardMaterial3D.new(); plain.vertex_color_use_as_albedo = true; plain.vertex_color_is_srgb = true; plain.roughness = 1.0
 	var low := SphereMesh.new(); low.radius = 0.7; low.height = 1.4; low.radial_segments = 6; low.rings = 2
-	batch(low,plain,rocks,"clutter"); batch(low,plain,bushes,"clutter")
+	batch(rock_mesh(),plain,rocks,"clutter")
+	batch(solid_mesh([[ball(0.6,0.9),Vector3.ZERO,"ffffff"],[ball(0.45,0.7),Vector3(0.45,-0.05,0.15),"d5d5d5"],[ball(0.4,0.65),Vector3(-0.4,-0.08,-0.2),"ebebeb"]]),plain,bushes,"clutter")
 
 func build_lakeside(boxes: Array) -> void:
 	# pagar pengaman di sisi danau
@@ -223,12 +234,18 @@ func build_sea() -> void:
 	inst(st.commit(),m)
 
 func build_clouds() -> void:
-	var noise_src := FastNoiseLite.new(); noise_src.frequency = 0.012; noise_src.fractal_octaves = 4
-	var ramp := Gradient.new()
-	ramp.offsets = PackedFloat32Array([0.45,0.75]); ramp.colors = PackedColorArray([Color(1,1,1,0),Color(1,1,1,0.75)])
-	var tex := NoiseTexture2D.new()
-	tex.width = 512; tex.height = 256; tex.seamless = true; tex.noise = noise_src; tex.color_ramp = ramp
-	sky.sky_cover = tex
+	# noise diambil di permukaan bola: tidak mengerucut di puncak langit dan tidak ada sambungan
+	var n := FastNoiseLite.new(); n.frequency = 0.012; n.fractal_octaves = 4
+	var w := 384; var h := 192
+	var px := PackedByteArray(); px.resize(w*h*4); px.fill(255)
+	for y in h:
+		var th := PI*(y+0.5)/h
+		var ring := sin(th)*81.5; var up := cos(th)*130.0
+		for x in w:
+			var ph := TAU*x/w
+			var v := n.get_noise_3d(sin(ph)*ring,up,cos(ph)*ring)*0.65+0.5
+			px[(y*w+x)*4+3] = int(smoothstep(0.45,0.75,v)*190.0)
+	sky.sky_cover = ImageTexture.create_from_image(Image.create_from_data(w,h,false,Image.FORMAT_RGBA8,px))
 
 func build_villages(boxes: Array, lamps: Array) -> void:
 	var people := []
@@ -258,9 +275,7 @@ func build_villages(boxes: Array, lamps: Array) -> void:
 				if on_spoke(a,rr(a)+off,9.0): continue
 				var p := road_point(a,off)
 				var high := 6.0+hash2(k,half+n)*5.0
-				part(boxes,p,-a,Vector3(0,high*0.5,0),Vector3(6,high,7),["d8cdb4","b9794a","8fa9b5","c9a39a"][posmod(k,4)])
-				part(boxes,p,-a,Vector3(0,high+0.2,0),Vector3(6.6,0.4,7.6),"6b3a2c")
-				for y in range(2,int(high),3): part(boxes,p,-a,Vector3(-3.05,y,0),Vector3(0.1,1.2,5),"2c3e50")
+				ruko(boxes,lamps,p,-a,high,posmod(k,4))
 		# air mancur di tengah jalan antar desa
 		var between := mid+0.3
 		fountain(road_point(between,r2(between)+13.0-rr(between)))
@@ -297,12 +312,6 @@ func build_extras(boxes: Array, lamps: Array, small: Array) -> void:
 				for x in range(-3,4):
 					for z in range(-3,4):
 						part(small,p,-a,Vector3(x*1.1,0.4,z*1.1),Vector3(0.22,0.5,0.22),"b7c24a" if j == 1 else "6f9a3c")
-	# perahu di danau
-	for i in 7:
-		var at := Vector3(LAKE.x+(hash2(i,3)-0.5)*100.0,-1.9,LAKE.y+(hash2(i,4)-0.5)*230.0)
-		var h := hash2(i,5)*TAU
-		part(boxes,at,h,Vector3(0,0.15,0),Vector3(1.3,0.45,4.2),"7a4a2c")
-		part(boxes,at,h,Vector3(0,0.45,0),Vector3(1.45,0.12,4.4),["c8382e","e0a82e","4f6fa8"][i%3])
 
 func fountain(at: Vector3) -> void:
 	var stone := mat(Color("b8b0a0"))
@@ -370,7 +379,7 @@ func rain_sound() -> void:
 		rain_audio.push_frame(Vector2(v,v))
 
 func scenery_start() -> void:
-	build_roadside()
+	await build_roadside()
 	rain_sound_start()
 	headlight.spot_range = 35; headlight.spot_angle = 32; headlight.light_color = Color("fff1cf")
 	headlight.position = Vector3(0,1.0,0.8); headlight.rotation = Vector3(-0.08,PI,0); bike.add_child(headlight)
@@ -394,9 +403,17 @@ func scenery_start() -> void:
 
 func scenery(dt: float) -> void:
 	day_t = fmod(day_t+dt,DAY_STEP*TIMES.size())
-	# langit dan lampu cukup 5x per detik; mengubah langit tiap frame itu mahal
+	for boat in boats:  # perahu mengikuti ombak
+		var p: Vector3 = boat.position
+		boat.position.y = -1.9+wave(p.x,p.z)
+		boat.rotation.z = (wave(p.x+1.0,p.z)-wave(p.x-1.0,p.z))*0.5
+		boat.rotation.x = (wave(p.x,p.z-2.0)-wave(p.x,p.z+2.0))*0.25
+	# suara dan posisi hujan tiap frame
+	if rain_audio: rain_sound()
+	rain.position = cam.position+Vector3.UP*7
+	# mengubah langit memicu hitung ulang pantulan: cukup 1x per detik
 	sky_t += dt
-	if sky_t < 0.2: return
+	if sky_t < 1.0: return
 	sky_t = 0.0
 	var i := int(day_t/DAY_STEP)
 	var a: Array = TIMES[i]; var b: Array = TIMES[(i+1)%TIMES.size()]
@@ -424,5 +441,164 @@ func scenery(dt: float) -> void:
 	water_mat.set_shader_parameter("sky_color",horizon)
 	for r in get_tree().get_nodes_in_group("river"): r.material_override.set_shader_parameter("sky_color",horizon)
 	fireflies.emitting = night > 0.4 and weather != 2
-	rain_sound()
-	rain.position = cam.position+Vector3.UP*7
+
+var boats: Array = []
+
+func rock_mesh() -> ArrayMesh:  # batu bersudut
+	var a := ball(0.7,1.3).get_mesh_arrays()
+	var v: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES); st.set_smooth_group(-1)
+	for i in a[Mesh.ARRAY_INDEX]:
+		var p := v[i]
+		st.set_color(Color.WHITE); st.add_vertex(p*(0.7+hash2(snappedf(p.x,0.01)+p.y*3.0,snappedf(p.z,0.01))*0.6))
+	st.generate_normals()
+	return st.commit()
+
+func build_detail(plain: Material) -> void:
+	var box := BoxMesh.new()
+	var flowers := []; var reeds := []; var wood := []; var pads := []
+	for i in 1400:  # bunga liar di tepi jalan
+		var a := hash2(i,31)*TAU
+		var p := road_point(a,(6.6+hash2(i,32)*5.0)*(1.0 if i%2 == 0 else -1.0))
+		if reserved(p.x,p.z,1.0) or depth_at(p.x,p.z) > -0.3: continue
+		part(flowers,p,a,Vector3(0,0.15,0),Vector3(0.03,0.3,0.03),"4f7a2c")
+		part(flowers,p,a,Vector3(0,0.33,0),Vector3(0.14,0.08,0.14),["f4e04d","f08a9b","ffffff","e8622c"][i%4])
+	for i in 900:  # alang-alang dan teratai di danau
+		var q := lake_point(hash2(i,41)*TAU,48.0+hash2(i,42)*8.0)
+		var y := ground(q.x,q.y)
+		if y < -1.4 and i%5 == 0: part(pads,Vector3(q.x,-1.9,q.y),i,Vector3.ZERO,Vector3(0.6,0.03,0.6),"4f8a3a")
+		elif y > -2.5 and y < -1.2: part(reeds,Vector3(q.x,y,q.y),i,Vector3(0,0.7,0),Vector3(0.07,1.4+hash2(i,43),0.07),"7d8f3c")
+	for k in 14:  # dermaga
+		var q := lake_point(0.9,54.0-k*1.6)
+		var d := (lake_point(0.9,54.0)-LAKE).normalized()
+		var h := atan2(d.x,d.y)
+		var at := Vector3(q.x,-1.6,q.y)
+		part(wood,at,h,Vector3.ZERO,Vector3(2.0,0.12,3.0),"8a6038" if k%2 == 0 else "7a5230")
+		if k%3 == 0:
+			for x in [-0.9,0.9]: part(wood,at,h,Vector3(x,-0.6,0),Vector3(0.18,1.8,0.18),"4a3320")
+	batch(box,plain,fine,"clutter"); batch(box,plain,flowers,"clutter"); batch(box,plain,reeds,"clutter"); batch(box,plain,pads,"clutter"); batch(box,plain,wood)
+	var hull := BoxMesh.new(); hull.size = Vector3(1.2,0.35,3.4)
+	var bow := PrismMesh.new(); bow.size = Vector3(1.2,0.9,0.35)
+	var rim := BoxMesh.new(); rim.size = Vector3(0.12,0.16,3.4)
+	var seat := BoxMesh.new(); seat.size = Vector3(1.2,0.08,0.3)
+	for i in 7:
+		var parts_list := [[hull,Vector3(0,0.1,0),"7a4a2c"],[seat,Vector3(0,0.42,-0.7),"c9a15a"],[seat,Vector3(0,0.42,0.7),"c9a15a"]]
+		var paint: String = ["c8382e","e0a82e","4f6fa8"][i%3]
+		for x in [-0.6,0.6]: parts_list.append([rim,Vector3(x,0.34,0),paint])
+		var mesh := solid_mesh(parts_list)
+		var boat := Node3D.new()
+		var body_mi := MeshInstance3D.new(); body_mi.mesh = mesh; boat.add_child(body_mi)
+		for end in [-1.0,1.0]:
+			var tip := MeshInstance3D.new(); tip.mesh = bow; tip.material_override = mat(Color(paint))
+			tip.rotation = Vector3(end*PI/2,0,0); tip.position = Vector3(0,0.1,end*2.15); boat.add_child(tip)
+		boat.position = Vector3(LAKE.x+(hash2(i,3)-0.5)*100.0,-1.9,LAKE.y+(hash2(i,4)-0.5)*230.0)
+		boat.rotation.y = hash2(i,5)*TAU
+		add_child(boat); boats.append(boat)
+
+var fine: Array = []  # detail kecil bangunan (satu batch per sektor, hemat draw call)
+
+func house_detail(lamps: Array, p: Vector3, h: float, front: float, warung: bool, i: int) -> void:
+	var trim := "efe6d0"; var wood := "5b3b25"
+	var q := func(o: Vector3, s: Vector3, c: String): part(fine,p,h,o,s,c)
+	q.call(Vector3(0,0.05,0),Vector3(3.75,0.45,5.25),"77736b")  # pondasi
+	q.call(Vector3(0,4.2,0),Vector3(0.22,0.14,5.95),"4a2a20")  # bubungan
+	for x in [-2.28,2.28]: q.call(Vector3(x,2.72,0),Vector3(0.1,0.16,5.85),trim)  # lisplang
+	for x in [-1.76,1.76]:
+		for z in [-2.51,2.51]: q.call(Vector3(x,1.35,z),Vector3(0.16,2.7,0.16),wood)  # tiang sudut
+		for z in [-1.2,1.2]:
+			q.call(Vector3(x*1.025,1.4,z),Vector3(0.04,0.8,0.05),wood)  # kisi jendela
+			q.call(Vector3(x*1.025,1.4,z),Vector3(0.04,0.05,0.9),wood)
+			for side in [-0.62,0.62]: q.call(Vector3(x*1.02,1.4,z+side),Vector3(0.07,0.88,0.27),"3f6f68")  # daun jendela
+	for z in [-2.53,2.53]:  # jendela samping
+		q.call(Vector3(0,1.45,z),Vector3(1.15,1.0,0.05),trim)
+		part(lamps,p,h,Vector3(0,1.45,z*1.006),Vector3(0.9,0.76,0.05),"ffd27a")
+		q.call(Vector3(0,1.45,z*1.018),Vector3(0.05,0.76,0.03),wood)
+		q.call(Vector3(0,1.45,z*1.018),Vector3(0.9,0.05,0.03),wood)
+	for z in [-0.48,0.48]: q.call(Vector3(front*1.79,0.92,z),Vector3(0.1,1.9,0.1),trim)  # kusen pintu
+	q.call(Vector3(front*1.79,1.85,0),Vector3(0.1,0.1,1.06),trim)
+	q.call(Vector3(front*1.84,0.9,0.26),Vector3(0.06,0.07,0.12),"d9b24a")  # gagang
+	q.call(Vector3(front*2.45,0.08,0),Vector3(1.5,0.2,5.2),"8a7a68")  # lantai teras
+	q.call(Vector3(front*3.35,0.0,0),Vector3(0.35,0.16,1.3),"8a7a68")  # anak tangga
+	q.call(Vector3(-front*0.8,3.9,1.6),Vector3(0.4,1.0,0.4),"7a4a3a")  # cerobong
+	q.call(Vector3(0,4.8,-1.8),Vector3(0.04,1.2,0.04),"333333")  # antena
+	for k in 3: q.call(Vector3(0,4.7+k*0.28,-1.8),Vector3(0.7-k*0.15,0.03,0.03),"333333")
+	q.call(Vector3(0,0.9,-2.95),Vector3(0.8,1.3,0.7),"3d6fa0")  # tandon air
+	if not warung:
+		for z in [-1.65,1.65]:
+			q.call(Vector3(front*3.0,0.9,z),Vector3(0.07,0.08,1.5),wood)  # pagar teras
+			for k in 5: q.call(Vector3(front*3.0,0.55,z-0.7+k*0.35),Vector3(0.06,0.7,0.06),wood)
+		for z in [-0.8,0.8]:  # pot tanaman
+			q.call(Vector3(front*2.9,0.35,z),Vector3(0.3,0.34,0.3),"b5603a")
+			q.call(Vector3(front*2.9,0.68,z),Vector3(0.45,0.38,0.45),"4f8a3a")
+		return
+	q.call(Vector3(front*2.95,0.62,-1.2),Vector3(0.45,0.9,2.1),"8a6038")  # meja warung
+	for k in 6: q.call(Vector3(front*2.95,1.24,-2.0+k*0.32),Vector3(0.2,0.32,0.2),["d9433a","f0b429","5aa05a"][(i+k)%3])
+	for k in 10: q.call(Vector3(front*3.35,2.22,-2.34+k*0.52),Vector3(0.55,0.06,0.5),"c8382e" if k%2 == 0 else "f4ead6")  # tenda belang
+	for z in [0.9,1.8]:  # bangku
+		q.call(Vector3(front*2.9,0.55,z),Vector3(0.4,0.08,0.4),"6b4a2f")
+		q.call(Vector3(front*2.9,0.3,z),Vector3(0.1,0.45,0.1),"4a3320")
+	q.call(Vector3(front*2.3,2.62,0),Vector3(0.1,0.45,2.8),"2f5c8a")  # papan nama
+
+func ruko(boxes: Array, lamps: Array, p: Vector3, h: float, high: float, k: int) -> void:
+	var wall: String = ["d8cdb4","b9794a","8fa9b5","c9a39a"][k]
+	var q := func(o: Vector3, s: Vector3, c: String): part(fine,p,h,o,s,c)
+	part(boxes,p,h,Vector3(0,high*0.5,0),Vector3(6,high,7),wall)
+	part(boxes,p,h,Vector3(0,high+0.2,0),Vector3(6.6,0.4,7.6),"6b3a2c")
+	for z in [-3.75,3.75]: q.call(Vector3(0,high+0.65,z),Vector3(6.6,0.5,0.12),wall)  # parapet
+	for x in [-3.25,3.25]: q.call(Vector3(x,high+0.65,0),Vector3(0.12,0.5,7.6),wall)
+	q.call(Vector3(1.2,high+1.0,1.8),Vector3(1.1,1.2,1.1),"e08a2e")  # tandon
+	for z in [-3.45,-1.15,1.15,3.45]: q.call(Vector3(-3.03,high*0.5,z),Vector3(0.14,high,0.18),"efe6d0")  # pilar
+	q.call(Vector3(-3.04,1.15,0),Vector3(0.08,2.3,5.8),"6f747a")  # pintu gulung
+	for n in 7: q.call(Vector3(-3.1,0.3+n*0.3,0),Vector3(0.04,0.05,5.8),"50555a")
+	for n in 12: q.call(Vector3(-3.6,2.55,-3.2+n*0.58),Vector3(1.2,0.08,0.56),"c8382e" if (n+k)%2 == 0 else "f4ead6")  # kanopi
+	q.call(Vector3(-3.12,3.0,0),Vector3(0.12,0.6,5.6),["2f5c8a","8a2f3c","2f6b45","c98a22"][k])  # papan toko
+	for y in range(4,int(high),3):
+		for z in [-2.3,0.0,2.3]:
+			q.call(Vector3(-3.04,y,z),Vector3(0.08,1.45,1.5),"efe6d0")
+			part(lamps,p,h,Vector3(-3.07,y,z),Vector3(0.08,1.25,1.3),"9fc4d8")
+			q.call(Vector3(-3.13,y,z),Vector3(0.03,1.25,0.06),"4a3a2c")
+			q.call(Vector3(-3.18,y-0.78,z),Vector3(0.28,0.1,1.7),"efe6d0")  # ambang
+		q.call(Vector3(-3.7,y-0.85,0),Vector3(1.3,0.12,6.4),"8a8478")  # balkon
+		q.call(Vector3(-4.3,y-0.3,0),Vector3(0.06,0.07,6.4),"333333")
+		for n in 9: q.call(Vector3(-4.3,y-0.57,-3.1+n*0.77),Vector3(0.05,0.55,0.05),"333333")
+		q.call(Vector3(3.2,y-0.3,1.6),Vector3(0.4,0.6,0.9),"d8d8d4")  # AC
+
+func spbu_detail(boxes: Array, lamps: Array, p: Vector3, h: float) -> void:
+	var q := func(o: Vector3, s: Vector3, c: String): part(fine,p,h,o,s,c)
+	for y in [4.45,4.75]: q.call(Vector3(0,y,0),Vector3(8.12,0.08,10.12),"f4f4ee")
+	for z in [-2.0,2.0]:
+		q.call(Vector3(0,0.28,z),Vector3(1.4,0.18,1.9),"d8d2c0")
+		for x in [-0.32,0.32]:
+			part(lamps,p,h,Vector3(x,1.3,z),Vector3(0.04,0.35,0.55),"9fe0c0")
+			q.call(Vector3(x*1.1,0.85,z+0.3),Vector3(0.12,0.5,0.1),"222222")
+	part(boxes,p,h,Vector3(0,1.5,8.0),Vector3(5,3.0,3.5),"e8e2d0")  # kantor
+	part(boxes,p,h,Vector3(0,3.15,8.0),Vector3(5.5,0.3,4.0),"b23a2e")
+	q.call(Vector3(0,0.95,6.22),Vector3(0.9,1.9,0.08),"5b3b25")
+	for x in [-1.6,1.6]: part(lamps,p,h,Vector3(x,1.6,6.22),Vector3(1.3,1.1,0.08),"9fc4d8")
+	q.call(Vector3(3.5,1.8,-7.0),Vector3(0.25,3.6,0.25),"777c80")  # papan harga
+	q.call(Vector3(3.5,3.6,-7.0),Vector3(1.8,1.6,0.25),"b23a2e")
+	for n in 3: part(lamps,p,h,Vector3(3.5,4.05-n*0.45,-7.0),Vector3(1.4,0.28,0.3),"fff0c0")
+
+func big_sign(at: Vector3, text: String) -> void:
+	sign_at(at,text)
+	var l: Label3D = get_child(get_child_count()-1)
+	l.visibility_range_end = 220.0; l.pixel_size = 0.014
+
+func build_destinations(plain: Material) -> void:
+	var wood := []; var lamps := []
+	for n in ZONES.size():
+		var zone: Array = ZONES[n]
+		var c: Vector2 = zone[1]
+		var c3 := Vector3(c.x+9.0,hgt(c.x+9.0,c.y),c.y)
+		for x in [-2.0,2.0]:  # gazebo
+			for z in [-2.0,2.0]: part(wood,c3,0.0,Vector3(x,1.3,z),Vector3(0.22,2.8,0.22),"6b4a2f")
+		part(wood,c3,0.0,Vector3(0,0.15,0),Vector3(4.6,0.3,4.6),"8a6038")
+		part(wood,c3,0.0,Vector3(0,2.8,0),Vector3(5.4,0.25,5.4),"8a3f2c")
+		part(wood,c3,0.0,Vector3(0,3.15,0),Vector3(3.2,0.45,3.2),"7a3426")
+		part(lamps,c3,0.0,Vector3(0,2.5,0),Vector3(0.3,0.35,0.3),"ffc066")
+		big_sign(c3+Vector3.UP*4.6,zone[0])
+		var line: PackedVector2Array = branches[n]
+		var s := line[3]
+		sign_at(Vector3(s.x+6.5,hgt(s.x+6.5,s.y)+2.6,s.y),"Ke "+zone[0])
+	var box := BoxMesh.new()
+	batch(box,plain,wood); batch(box,lamp_mat,lamps)

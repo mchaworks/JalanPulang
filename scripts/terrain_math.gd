@@ -40,6 +40,7 @@ func on_river(x: float, z: float) -> bool:
 func add_site(a: float, off: float, kind: String, idx: int) -> void:
 	if (kind == "house" or kind == "pole") and off > 0 and on_spoke(a,rr(a)+off,9.0): return
 	var p := Vector2(cos(a),sin(a))*(rr(a)+off)
+	if (kind == "house" or kind == "pole") and branch_dist(p) < 9.0: return
 	var q := Vector2(cos(a+0.01),sin(a+0.01))*(rr(a+0.01)+off)
 	var s := {"p":p,"h":atan2(q.x-p.x,q.y-p.y),"a":a,"off":off,"kind":kind,"i":idx}
 	site_list.append(s)
@@ -49,6 +50,7 @@ func add_site(a: float, off: float, kind: String, idx: int) -> void:
 
 func sites() -> Array:
 	if not site_list.is_empty(): return site_list
+	build_branches()
 	for i in 120:
 		var a := i*TAU/120.0
 		if absf(wrapf(a-RIVER_A,-PI,PI))*rr(a) > 24: add_site(a,7.5,"pole",i)
@@ -96,7 +98,7 @@ func reserved(x: float, z: float, margin: float) -> bool:  # area tanpa pohon/ru
 	return false
 
 func solid(p: Vector2) -> bool:
-	if at_sea(p.x,p.y,92.0): return true
+	if at_sea(p.x,p.y,130.0): return true
 	var edge := absf(p.length()-rr(p.angle()))
 	if river_dist(p.x,p.y) < 22 and edge > 5.2 and edge < 8: return true  # pagar jembatan
 	for s in near_sites(p.x,p.y):
@@ -108,6 +110,7 @@ func solid(p: Vector2) -> bool:
 		elif s["kind"] == "spbu":  # tiang kanopi dan pompa SPBU
 			if absf(absf(l.x)-3.0) < 0.5 and absf(absf(l.y)-4.0) < 0.5: return true
 			if absf(l.x) < 0.6 and absf(absf(l.y)-2.0) < 0.7: return true
+			if absf(l.x) < 2.5 and absf(l.y-8.0) < 1.75: return true  # kantor
 	return false
 
 const SEA_A := 5.15  # arah pantai
@@ -128,7 +131,9 @@ func at_sea(x: float, z: float, margin: float) -> bool:
 func road_info(x: float, z: float) -> Vector2:  # x = jarak ke jalan terdekat, y = tinggi jalan itu
 	var p := Vector2(x,z); var r := p.length(); var a := atan2(z,x)
 	var inner := rr(a); var outer := r2(a)
-	var d := minf(absf(r-inner),absf(r-outer))
+	var k1 := (420.0*cos(3*a)+300.0*cos(5*a))/maxf(r,1.0)  # kemiringan lingkar dalam
+	var k2 := 160.0*cos(4*a+1.0)/maxf(r,1.0)
+	var d := minf(absf(r-inner)/sqrt(1.0+k1*k1),absf(r-outer)/sqrt(1.0+k2*k2))
 	if r > inner and r < outer:
 		for s in SPOKES: d = minf(d,absf(wrapf(a-s,-PI,PI))*r)
 	var h := ry(a)
@@ -138,17 +143,30 @@ func road_info(x: float, z: float) -> Vector2:  # x = jarak ke jalan terdekat, y
 	var ds := p.distance_to(c)
 	if ds < d:
 		d = ds; h = lerpf(1.2,ry(0.0),clampf((c.x-LINK_A.x)/(LINK_B.x-LINK_A.x),0.0,1.0))
+		h = lerpf(ry(a),h,smoothstep(8.0,40.0,absf(r-inner)))
+	var main_d := d; var main_h := h
+	for s in branch_grid.get(Vector2i(floori(x/64),floori(z/64)),[]):
+		var q := Geometry2D.get_closest_point_to_segment(p,s[0],s[1])
+		var bd := p.distance_to(q)
+		if bd < d:
+			d = bd
+			var t: float = q.distance_to(s[0])/maxf(0.01,s[0].distance_to(s[1]))
+			h = lerpf(main_h,lerpf(s[2],s[3],t),smoothstep(8.0,40.0,main_d))
 	return Vector2(d,h)
 
 func road_dist(x: float, z: float) -> float: return road_info(x,z).x
 
-func forest(x: float, z: float) -> bool: return (x < -40 and z < 0) or noise(x/90+7,z/90) > 0.72
+func forest(x: float, z: float) -> bool: var p := Vector2(x,z)
+	if p.distance_to(ZONES[3][1]) < 140.0: return false
+	return (x < -40 and z < 0) or p.distance_to(ZONES[2][1]) < 130.0 or noise(x/90+7,z/90) > 0.72
 
 func hgt(x: float, z: float) -> float:
 	var r := Vector2(x,z).length(); var a := atan2(z,x)
 	var h := noise(x/130,z/130)*30+noise(x/23,z/23)*3-4+pow(noise(x/260+3,z/260),2.0)*60+smoothstep(1040.0,1330.0,r)*(90+noise(x/110,z/110)*240)
+	for zone in ZONES:  # bentuk bukit dan padang
+		h = lerpf(zone[2],h,smoothstep(zone[3],zone[4],Vector2(x,z).distance_to(zone[1])))
 	var road := road_info(x,z)
-	h = lerpf(road.y,h,smoothstep(14.0,55.0,road.x))
+	h = lerpf(road.y,h,smoothstep(17.0,58.0,road.x))
 	var bank := maxf(smoothstep(10.0,22.0,river_dist(x,z)),smoothstep(60.0,95.0,absf(r-rr(a))))
 	h = lerpf(ry(a)-5.0,h,bank)
 	h = lerpf(-4.0,h,smoothstep(38.0,70.0,lake_d(Vector2(x,z))))
@@ -162,3 +180,53 @@ func hgt(x: float, z: float) -> float:
 func ground(x: float, z: float) -> float:
 	var road := road_info(x,z)
 	return road.y+0.14 if road.x < 6 else hgt(x,z)
+
+func wave(x: float, z: float) -> float:
+	var t := Time.get_ticks_msec()*0.001
+	return sin(x*0.35+t*1.1)*0.07+sin(z*0.55-t*0.8)*0.05
+
+func water_level(x: float, z: float) -> float:
+	if lake_d(Vector2(x,z)) < 68.0: return -2.0+wave(x,z)
+	if at_sea(x,z,80.0): return SEA_Y+wave(x,z)
+	return -999.0
+
+func depth_at(x: float, z: float) -> float: return water_level(x,z)-ground(x,z)
+
+# tujuan di ujung jalan cabang: [nama, posisi, tinggi, radius datar, radius lereng, sudut pangkal di lingkar dalam]
+const ZONES := [
+	["Bukit Bintang",Vector2(100,-200),52.0,22.0,150.0,-1.1],
+	["Puncak Angin",Vector2(60,360),30.0,18.0,100.0,1.15],
+	["Hutan Pinus",Vector2(-230,-230),8.0,16.0,55.0,3.93],
+	["Padang Ilalang",Vector2(230,230),4.0,80.0,150.0,0.785]]
+var branches: Array = []  # [PackedVector2Array]
+var branch_grid := {}
+
+func build_branches() -> void:
+	if not branches.is_empty(): return
+	for n in ZONES.size():
+		var z: Array = ZONES[n]
+		var a: float = z[5]
+		var from := Vector2(cos(a),sin(a))*rr(a)
+		var to: Vector2 = z[1]
+		var side := (to-from).normalized().orthogonal()
+		var bend := (hash2(n,7)-0.5)*90.0  # berkelok, sama di semua HP
+		var count := int(from.distance_to(to)/7.0)+1
+		var line := PackedVector2Array(); var hs := []
+		for i in count+1:
+			var t := float(i)/count
+			line.append(from.lerp(to,t)+side*sin(t*TAU)*sin(t*PI)*bend)
+			hs.append(lerpf(ry(a),z[2],smoothstep(0.08,0.95,t)))
+		branches.append(line)
+		for i in count:
+			var c := Vector2i(floori(line[i].x/64),floori(line[i].y/64))
+			for dx in range(-1,2):
+				for dz in range(-1,2):
+					var key := c+Vector2i(dx,dz)
+					if not branch_grid.has(key): branch_grid[key] = []
+					branch_grid[key].append([line[i],line[i+1],hs[i],hs[i+1]])
+
+func branch_dist(p: Vector2) -> float:
+	var d := 999.0
+	for s in branch_grid.get(Vector2i(floori(p.x/64),floori(p.y/64)),[]):
+		d = minf(d,Geometry2D.get_closest_point_to_segment(p,s[0],s[1]).distance_to(p))
+	return d

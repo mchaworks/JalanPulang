@@ -89,12 +89,13 @@ func paint() -> void:
 func _process(delta: float) -> void:
 	t += minf(delta,0.05)  # frame pertama yang berat tidak melompati animasi
 	var left := near_left()
+	near_total = maxi(near_total,left)
 	var ground := clampf(1.0-float(left)/near_total,0.0,1.0)
 	var veg: float = game.gen_veg
 	shown = maxf(shown,(ground+veg)*0.5)
 	info.text = "%s %d%%" % ["Membentuk tanah..." if ground < 1.0 else "Menanam pohon..." if veg < 1.0 else "Siap", int(shown*100)]
 	# selesai kalau dunia sudah jadi; batas 40 detik supaya tidak pernah macet di sini
-	if out_at < 0 and t >= 2.6 and ((left == 0 and veg >= 1.0) or t > 40.0): out_at = t
+	if out_at < 0 and game.loaded and t >= 2.6 and ((left == 0 and veg >= 1.0) or t > 40.0): out_at = t
 	var gone := 0.0 if out_at < 0 else t-out_at
 	logo.modulate.a = minf(clampf(t/0.6,0.0,1.0),clampf(1.0-gone/0.5,0.0,1.0))
 	bar.modulate.a = logo.modulate.a; info.modulate.a = logo.modulate.a

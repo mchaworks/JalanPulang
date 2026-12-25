@@ -1,0 +1,1 @@
+Dibuat oleh tools/suara.py. Untuk pakai rekaman asli, timpa file .ogg dengan nama yang sama.

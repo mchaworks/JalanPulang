@@ -5,6 +5,9 @@ var stick_id := -1; var touches := {}
 var press := {}  # animasi tekan tiap tombol, 0..1
 var redraw_t := 0.0; var idle := 0.0; var calm := 1.0; var shown_speed := 0.0
 const ICONS := ["pause","cam","wx","room"]
+const MAP_K := 0.042
+var dest := -1; var map_roads: Array = []
+var big := false; var here_name := ""
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT); mouse_filter = MOUSE_FILTER_IGNORE
@@ -12,6 +15,7 @@ func _ready() -> void:
 func buttons() -> Dictionary:
 	var s := size; var b := {}
 	for i in ICONS.size(): b[ICONS[i]] = Rect2(12+i*52,10,44,44)
+	b["map"] = Rect2(s.x-94,10,84,84)
 	if game.foot:
 		b["spawn"] = Rect2(s.x-214,s.y-68,98,54); b["act"] = Rect2(s.x-108,s.y-68,98,54)
 	else:
@@ -27,6 +31,7 @@ func _input(e: InputEvent) -> void:
 	if e is InputEventScreenTouch:
 		idle = 0.0
 		if e.pressed:
+			if big: pick(e.position); return
 			if game.ui_blocks(e.position): return  # sentuhan di panel tidak tembus ke game
 			var b := buttons()
 			for k in b:
@@ -59,12 +64,63 @@ func tap(k: String) -> void:
 		"room": game.toggle_room()
 		"act": game.act()
 		"spawn": game.spawn()
+		"map":
+			big = true; touches.clear(); stick = Vector2.ZERO; stick_id = -1; look_id = -1
+
+func on_road(a: float, r: float) -> Vector2: return Vector2(cos(a),sin(a))*r
+
+func places() -> Array:
+	var list := [["Danau Ranau",Vector2(game.camp.x,game.camp.z)],["SPBU Simpang",on_road(game.SPBU_A,game.rr(game.SPBU_A))],
+		["Desa Sukamaju",on_road(0.15,game.r2(0.15))],["Kota Lama",on_road(0.95,game.r2(0.95))],["Pantai Senja",on_road(game.SEA_A,game.r2(game.SEA_A))]]
+	for zone in game.ZONES: list.append([zone[0],zone[1]])
+	return list
+
+func big_k() -> float: return (size.y*0.46)/1000.0
+
+func pick(at: Vector2) -> void:
+	var list := places(); var best := -1; var near := 34.0
+	for i in list.size():
+		var d: float = at.distance_to(size*0.5+list[i][1]*big_k())
+		if d < near: near = d; best = i
+	if best >= 0:
+		dest = best; game.toast("Tujuan: "+list[best][0])
+	elif at.x < 160 and at.y > size.y-60:
+		dest = -1
+	big = false
+
+func draw_big() -> void:
+	draw_rect(Rect2(Vector2.ZERO,size),Color(0.08,0.06,0.04,0.93))
+	var c := size*0.5; var k := big_k()
+	draw_circle(c+game.LAKE*k,150*k,Color(0.3,0.55,0.7))
+	for zone in game.ZONES:
+		draw_circle(c+zone[1]*k,zone[4]*k*0.6,Color(0.45,0.55,0.25,0.45))
+	for path in game.road_net():
+		var line := PackedVector2Array()
+		for i in range(0,path.size(),3): line.append(c+path[i]*k)
+		line.append(c+path[path.size()-1]*k)
+		draw_polyline(line,Color(Ui.PAPER,0.8),2.0,true)
+	var list := places()
+	for i in list.size():
+		var p: Vector2 = c+list[i][1]*k
+		draw_circle(p,6,Ui.BRICK if i == dest else Ui.GOLD)
+		text(list[i][0],p+Vector2(0,-13),Ui.PAPER,11)
+	var here: Vector3 = game.ppos if game.foot else game.pos
+	draw_circle(c+Vector2(here.x,here.z)*k,5,Color("6fb1ff"))
+	text("Ketuk nama tempat · ketuk kosong untuk tutup",Vector2(size.x*0.5,size.y-12),Color(Ui.PAPER,0.7),11)
+	text("Hapus tujuan",Vector2(80,size.y-30),Ui.GOLD,13)
 
 func _process(d: float) -> void:
 	for k in buttons():
 		press[k] = move_toward(press.get(k,0.0),1.0 if held(k) else 0.0,d*9.0)
 	shown_speed = lerpf(shown_speed,game.vel.length()*3.6,1.0-exp(-10.0*d))
 	idle += d
+	var pos_now: Vector3 = game.ppos if game.foot else game.pos
+	var found := ""
+	for place in places():
+		if Vector2(pos_now.x,pos_now.z).distance_to(place[1]) < 25.0: found = place[0]
+	if found != here_name:
+		here_name = found
+		if found != "" and not game.in_menu: game.toast("Kamu tiba di "+found)
 	calm = move_toward(calm,0.3 if idle > 3.0 and game.hud_fade else 1.0,d*(4.0 if idle < 1.0 else 0.8))
 	# kontrol menyingkir saat panel samping terbuka
 	modulate.a = move_toward(modulate.a,0.0 if game.menu.visible or game.room_ui.panel.visible else 1.0,d*7.0)
@@ -105,12 +161,15 @@ func glass(c: Vector2, rad: float, p: float, a: float) -> void:
 	draw_arc(c,rad,0,TAU,40,Color(Ui.GOLD,0.5*a+0.5*p),1.5,true)
 
 func _draw() -> void:
+	if big:
+		draw_big(); return
 	var jc := joy_center(); var held_a := 1.0 if stick_id >= 0 else calm
 	glass(jc,60,0.0,held_a*0.7)
 	glass(jc+stick*42,24,0.0,held_a)
 	draw_circle(jc+stick*42,9,Color(Ui.PAPER,0.75*held_a))
 	var b := buttons()
 	for k in b:
+		if k == "map": continue
 		var r: Rect2 = b[k]; var c := r.get_center(); var p: float = press.get(k,0.0)
 		var a := maxf(calm,p)
 		if k in ["gas","rem","blk","angkat"]: a = maxf(a,0.6)
@@ -138,17 +197,30 @@ func draw_speedo() -> void:
 	draw_arc(c+Vector2(0,12),48,PI*1.08,PI*(1.08+0.84*f),32,Ui.BRICK if f > 0.84 else Ui.GOLD,3,true)
 
 func draw_map() -> void:
-	var m := Vector2(size.x-52,52); var k := 0.043; var a := 0.35+0.65*calm
+	var m := Vector2(size.x-52,52); var k := MAP_K; var a := 0.35+0.65*calm
 	glass(m,42,0.0,a)
 	draw_circle(m+game.LAKE*k,5,Color(0.45,0.68,0.8,a))
-	var road := PackedVector2Array()
-	for i in 65:
-		var t := i*TAU/64
-		road.append(m+Vector2(cos(t),sin(t))*game.rr(t)*k)
-	draw_polyline(road,Color(Ui.PAPER,0.8*a),1.5,true)
+	if map_roads.is_empty():
+		for path in game.road_net():
+			var line := PackedVector2Array()
+			for i in range(0,path.size(),4): line.append(path[i]*k)
+			line.append(path[path.size()-1]*k)
+			map_roads.append(line)
+	draw_set_transform(m)
+	for line in map_roads: draw_polyline(line,Color(Ui.PAPER,0.8*a),1.2,true)
+	draw_set_transform(Vector2.ZERO)
 	for n in game.mates.values(): draw_circle(m+Vector2(n["bike"].position.x,n["bike"].position.z)*k,3.5,Color("6fb1ff"))
 	var here: Vector3 = game.ppos if game.foot else game.pos
 	var at := m+Vector2(here.x,here.z)*k
 	var h: float = game.pyaw if game.foot else game.yaw
 	var f := Vector2(sin(h),cos(h)); var side := Vector2(-f.y,f.x)
 	draw_colored_polygon(PackedVector2Array([at+f*6,at-f*3+side*3.5,at-f*3-side*3.5]),Ui.GOLD)
+	if dest >= 0:
+		var list := places()
+		var goal: Vector2 = list[dest][1]
+		var to := goal-Vector2(here.x,here.z)
+		draw_line(at,m+goal*k,Color(Ui.GOLD,0.6),1.0,true)
+		draw_circle(m+goal*k,4,Ui.BRICK); draw_arc(m+goal*k,4,0,TAU,12,Ui.PAPER,1.0,true)
+		var turn := wrapf(atan2(to.x,to.y)-h,-PI,PI)
+		var way := "depan" if absf(turn) < 0.6 else "belakang" if absf(turn) > 2.5 else "kiri" if turn > 0 else "kanan"
+		text("%s · %d m · %s" % [list[dest][0],int(to.length()),way],m+Vector2(-32,56),Ui.PAPER,11)

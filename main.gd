@@ -1,6 +1,12 @@
 extends "res://scripts/settings.gd"
 
 func _ready() -> void:
+	set_process(false)
+	var splash := preload("res://scripts/ui/splash.gd").new(); splash.game = self; add_child(splash)
+	online_start()
+	# tampilkan splash dulu, baru kerja berat (mencegah layar hitam / "tidak merespons")
+	await get_tree().process_frame
+	await get_tree().process_frame
 	var s := Sky.new(); s.sky_material = sky
 	s.radiance_size = Sky.RADIANCE_SIZE_32; sky.sun_angle_max = 12.0; sky.sun_curve = 0.08
 	env.background_mode = Environment.BG_SKY; env.sky = s; env.fog_enabled = true; env.fog_sky_affect = 0.0
@@ -9,22 +15,38 @@ func _ready() -> void:
 	sun.rotation_degrees = Vector3(-28,35,0); sun.shadow_enabled = true; sun.light_color = Color("ffe2ae")
 	sun.directional_shadow_max_distance = 40; add_child(sun)
 	build_world(); set_weather()
+	await get_tree().process_frame
 	body = load("res://motor.glb").instantiate(); bike.add_child(body); add_child(bike)
 	Merge.optimize(body,"motor")
 	for n in ["fw","bw","front","rider","tangan"]: parts[n] = body.find_child(n,true,false)
 	var spion := preload("res://scripts/spion.gd").new(); spion.game = self; parts["front"].add_child(spion)
 	ped = load("res://orang.glb").instantiate(); add_child(ped)
 	Merge.optimize(ped,"orang")
-	cam.fov = 72; cam.far = 2500; add_child(cam); cam.current = true
-	for i in 8: update_grass(ppos)
+	cam.fov = 72; cam.near = 0.12; cam.far = 2500; add_child(cam); cam.current = true
+	await get_tree().process_frame
+	await scenery_start()
 	hud = load("res://hud.gd").new(); hud.game = self
 	var layer := CanvasLayer.new(); add_child(layer); layer.add_child(hud)
 	var gen := AudioStreamGenerator.new(); gen.mix_rate = 22050; gen.buffer_length = 0.1
 	var au := AudioStreamPlayer.new(); au.stream = gen; add_child(au); au.play(); engine = au.get_stream_playback()
-	online_start()
-	scenery_start()
 	social_start()
+	var amb := preload("res://scripts/ambience.gd").new(); amb.game = self; add_child(amb)
 	settings_start()
+	while grass.size() < 9:  # rumput sekitar titik awal
+		update_grass(ppos)
+		await get_tree().process_frame
+	await warm_up()
+	loaded = true
+	set_process(true)
+
+# gambar efek sekali di balik splash supaya shader-nya tidak dikompilasi saat bermain
+func warm_up() -> void:
+	update_camera(0.0,ppos)
+	rain.position = cam.position+Vector3.UP*7
+	rain.emitting = true; fireflies.emitting = true
+	headlight.visible = true; headlight.light_energy = 1.0
+	for i in 4: await get_tree().process_frame
+	sky_t = 10.0; scenery(0.0)
 
 func _process(delta: float) -> void:
 	var dt := minf(delta,0.05)

@@ -57,12 +57,15 @@ func drive(dt: float) -> void:
 	vel = Vector2(sin(yaw),cos(yaw))*vf+Vector2(cos(yaw),-sin(yaw))*vs
 	var n := Vector2(pos.x,pos.z)+vel*dt
 	var cell := Vector2i(floori(n.x/4),floori(n.y/4))
-	var hit := n.length() > 1150 or lake_d(n) < 56 or (trees.has(cell) and n.distance_to(trees[cell]) < 1.0) or (solid(n) and not solid(Vector2(pos.x,pos.z)))
+	var hit := n.length() > 1150 or (depth_at(n.x,n.y) > 1.1 and depth_at(n.x,n.y) > depth_at(pos.x,pos.z)) or (trees.has(cell) and n.distance_to(trees[cell]) < 1.0) or (solid(n) and not solid(Vector2(pos.x,pos.z)))
 	if (hit and sp > 18) or pit > 1.15:
 		fallen = true; foot = true; pit = 0; pw = 0; pyaw = yaw
 		ppos = pos+Vector3(sin(yaw),0,cos(yaw))*(-3.0 if hit else 3.0); vel *= 0.2
 	if hit: vel *= -0.2
 	else: pos.x = n.x; pos.z = n.y
+	var wet_d := water_level(pos.x,pos.z)-pos.y
+	if wet_d > 0.1: vel *= exp(-dt*(0.6+wet_d*2.0))
+	splash_at(Vector3(pos.x,pos.y+wet_d,pos.z),wet_d > 0.1 and vel.length() > 1.5 and not foot)
 	var g := ground(pos.x,pos.z); var old := pos.y
 	vy -= 9.81*dt; pos.y += vy*dt
 	if pos.y <= g:
@@ -71,6 +74,34 @@ func drive(dt: float) -> void:
 func walk(dt: float) -> void:
 	var m: Vector2 = hud.stick.limit_length(1)
 	var f := Vector3(sin(pyaw),0,cos(pyaw)); var r := Vector3(-cos(pyaw),0,sin(pyaw))
-	var next := ppos+(f*-m.y+r*m.x)*6*dt
-	if not solid(Vector2(next.x,next.z)) or solid(Vector2(ppos.x,ppos.z)): ppos = next
-	ppos.y = ground(ppos.x,ppos.z)
+	var swim := water_level(ppos.x,ppos.z)-ground(ppos.x,ppos.z)
+	var next := ppos+(f*-m.y+r*m.x)*(2.5 if swim > 0.5 else 6.0)*dt
+	var rise := ground(next.x,next.z)-ground(ppos.x,ppos.z)
+	var steep := rise > 1.1*Vector2(next.x-ppos.x,next.z-ppos.z).length()+0.01
+	if not steep and not near_trunk(next) and (not solid(Vector2(next.x,next.z)) or solid(Vector2(ppos.x,ppos.z))): ppos = next
+	var level_y := water_level(ppos.x,ppos.z)
+	ppos.y = maxf(ground(ppos.x,ppos.z),level_y-1.2)  # mengapung
+	if level_y-ppos.y > 0.3 and m.length() > 0.2: splash_at(Vector3(ppos.x,level_y,ppos.z),true)
+
+var spray: CPUParticles3D
+
+func splash_at(at: Vector3, on: bool) -> void:
+	if spray == null:
+		if not on: return
+		spray = CPUParticles3D.new(); spray.amount = 40; spray.lifetime = 0.6; spray.local_coords = false
+		var drop := BoxMesh.new(); drop.size = Vector3.ONE*0.08; drop.material = mat(Color("d8f2ff")); spray.mesh = drop
+		spray.direction = Vector3.UP; spray.spread = 55.0; spray.initial_velocity_min = 1.5; spray.initial_velocity_max = 3.5
+		add_child(spray)
+	spray.position = at
+	spray.emitting = on
+
+func near_trunk(next: Vector3) -> bool:
+	var p := Vector2(next.x,next.z); var now := Vector2(ppos.x,ppos.z)
+	var c := Vector2i(floori(p.x/4),floori(p.y/4))
+	for i in range(-1,2):
+		for j in range(-1,2):
+			var key := c+Vector2i(i,j)
+			if not trees.has(key): continue
+			var t: Vector2 = trees[key]
+			if p.distance_to(t) < 0.9 and p.distance_to(t) < now.distance_to(t): return true
+	return false

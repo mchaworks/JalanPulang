@@ -78,7 +78,6 @@ func social_start() -> void:
 	info.visible = false; note.visible = false
 	for c in menu_grid.get_children(): c.custom_minimum_size = Vector2(134,44)
 	convoy.set_meta("menu",menu)
-	intro()
 	build_places()
 
 func glow(color: String) -> StandardMaterial3D:
@@ -122,10 +121,6 @@ func ui_blocks(p: Vector2) -> bool:
 func toggle_room() -> void:
 	menu.visible = false
 	Ui.toggle(room_ui.panel)
-
-func intro() -> void:
-	var s := preload("res://scripts/ui/splash.gd").new()
-	s.game = self; add_child(s)
 
 func here() -> Vector3:
 	return ppos if foot else pos

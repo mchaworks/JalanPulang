@@ -4,7 +4,7 @@ const Shell := preload("res://scripts/ui/shell.gd")
 # skala 3D, bayangan, jarak pandang, radius rumput, kepadatan rumput, pohon detail, pohon jauh,
 # LOD tanah, hiasan, tetes hujan, batas fps, kabut tambahan
 const QUALITY := [
-	[0.6,0.0,700.0,1,10,150.0,450.0,250.0,450.0,120,30,0.0016],
+	[0.75,18.0,900.0,2,11,170.0,600.0,300.0,500.0,200,30,0.001],
 	[0.8,30.0,1500.0,2,14,220.0,800.0,400.0,700.0,250,60,0.0004],
 	[1.0,45.0,2500.0,3,20,320.0,0.0,600.0,0.0,450,60,0.0]]
 var level := 1; var slow_t := 0.0; var stats: Label; var shell: CanvasLayer; var volume := 0.8
@@ -63,6 +63,7 @@ func apply_quality(v: int) -> void:
 	var q: Array = QUALITY[v]
 	get_viewport().scaling_3d_scale = q[0]
 	get_viewport().msaa_3d = Viewport.MSAA_4X if v == 2 else Viewport.MSAA_2X
+	RenderingServer.directional_shadow_atlas_set_size(1024 if v == 0 else 2048,true)
 	sun.shadow_enabled = q[1] > 0; sun.directional_shadow_max_distance = maxf(q[1],1.0)
 	cam.far = q[2]; grass_r = q[3]; grass_n = q[4]; terrain_lod = q[7]; fog_extra = q[11]; sky_t = 1.0
 	grass_mat.set_shader_parameter("fade",16.0*grass_r)
@@ -75,16 +76,19 @@ func apply_quality(v: int) -> void:
 	t.call_group("terrain_near","set","visibility_range_end",q[7])
 	t.call_group("terrain_far","set","visibility_range_begin",q[7])
 	t.call_group("detail","set","visibility_range_end",q[8])
-	t.call_group("clutter","set","visibility_range_end",300.0 if v == 2 else 200.0)
-	t.call_group("clutter","set","visible",v > 0)
-	rain.amount = q[9]; fireflies.visible = v > 0
+	t.call_group("clutter","set","visibility_range_end",[180.0,220.0,300.0][v])
+	rain.amount = q[9]; fireflies.visible = true
 	Engine.max_fps = q[10]
 	save_settings()
 
 func settings(dt: float) -> void:
-	# turunkan grafik kalau FPS rendah terus selama 8 detik
-	slow_t = slow_t+dt if Engine.get_frames_per_second() < 24 else 0.0
-	if slow_t > 8 and level > 0:
-		slow_t = 0; apply_quality(level-1)
+	# resolusi dinamis: fps turun -> resolusi 3D turun, fitur tidak dipangkas
+	var vp := get_viewport(); var fps := Engine.get_frames_per_second()
+	var goal: int = QUALITY[level][10]
+	slow_t = maxf(slow_t,0.0)+dt if fps < goal*0.85 else minf(slow_t,0.0)-dt if fps >= goal-2 else 0.0
+	if slow_t > 3.0:
+		slow_t = 0.0; vp.scaling_3d_scale = maxf(0.55,vp.scaling_3d_scale-0.07)
+	elif slow_t < -8.0:
+		slow_t = 0.0; vp.scaling_3d_scale = minf(QUALITY[level][0],vp.scaling_3d_scale+0.05)
 	if stats.visible:
 		stats.text = "%d fps · draw call %d · memori %d MB" % [Engine.get_frames_per_second(),Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),Performance.get_monitor(Performance.MEMORY_STATIC)/1048576]

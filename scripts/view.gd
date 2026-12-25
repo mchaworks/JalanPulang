@@ -27,7 +27,7 @@ func update_camera(dt: float, at: Vector3) -> void:
 
 func engine_sound() -> void:
 	var hz := 0.0 if foot else rpm/65.0
-	if foot:
+	if foot or real_engine:
 		silence(engine); return
 	for i in engine.get_frames_available():
 		phase = fmod(phase+hz/22050.0,1.0)
