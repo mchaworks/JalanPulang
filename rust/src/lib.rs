@@ -320,10 +320,10 @@ impl JpTerrain {
             }
         }
         varray![
-            PackedVector3Array::from(v.as_slice()),
-            PackedVector3Array::from(nm.as_slice()),
-            PackedColorArray::from(col.as_slice()),
-            PackedInt32Array::from(idx.as_slice())
+            &PackedVector3Array::from(v.as_slice()),
+            &PackedVector3Array::from(nm.as_slice()),
+            &PackedColorArray::from(col.as_slice()),
+            &PackedInt32Array::from(idx.as_slice())
         ]
     }
 }
