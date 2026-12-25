@@ -277,7 +277,8 @@ func tree_cells(cells: Dictionary, mesh_for: Callable, group: String) -> void:
 		var list: Array = cells[key]
 		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D
 		mm.use_colors = true; mm.mesh = mesh_for.call(key); mm.instance_count = list.size()
-		for i in list.size(): mm.set_instance_transform(i,list[i])
+		for i in list.size():
+			mm.set_instance_transform(i,list[i])
 			var v := hash2(list[i].origin.x,list[i].origin.z)
 			mm.set_instance_color(i,Color(0.85+v*0.3,0.9+v*0.15,0.85))
 		var o := MultiMeshInstance3D.new(); o.multimesh = mm; o.cast_shadow = 0; o.material_override = tree_mat()
