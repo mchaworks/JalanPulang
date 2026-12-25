@@ -5,6 +5,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y libpipewire-0.3-0
       - name: Jalankan game, lalu tes 2 pemain dengan server asli
         shell: bash
         run: |

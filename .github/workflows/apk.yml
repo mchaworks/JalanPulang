@@ -11,6 +11,7 @@ jobs:
           - {nama: livekit, preset: "Android LiveKit", file: JalanPulang-livekit.apk}
     steps:
       - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y libpipewire-0.3-0
       - name: Build
         run: |
           B=https://github.com/godotengine/godot/releases/download/4.5-stable

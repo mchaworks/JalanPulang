@@ -126,7 +126,58 @@ func tree_palm() -> ArrayMesh:
 	Merge.append(b,st.commit_to_arrays(),Transform3D(),Color("3f7a34"))
 	return Merge.commit([b])
 
-func tree_cells(cells: Dictionary, mesh_for: Callable, group: String) -> void:
+var kinds: Array = []
+
+func build_world() -> void:
+	ground_mat = mat(Color.WHITE,true)
+	road_mat = mat(Color.WHITE,true)
+	build_road()
+	build_lake()
+	build_terrain()
+	build_vegetation()
+
+func build_road() -> void:
+	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_normal(Vector3.UP)
+	for i in 720:
+		var a := i*TAU/720.0; var b := (i+1)*TAU/720.0
+		var da := Vector3(cos(a),0,sin(a)); var db := Vector3(cos(b),0,sin(b))
+		var pa := da*rr(a)+Vector3.UP*(ry(a)+0.14); var pb := db*rr(b)+Vector3.UP*(ry(b)+0.14)
+		quad(st,pa-da*5.6,pa+da*5.6,pb-db*5.6,pb+db*5.6,Color("4a4745"))
+		if i%2 == 0:  # marka tengah
+			var up := Vector3.UP*0.02
+			quad(st,pa-da*0.1+up,pa+da*0.1+up,pb-db*0.1+up,pb+db*0.1+up,Color("d9c27a"))
+	inst(st.commit(),road_mat)
+
+func build_lake() -> void:
+	var sh := Shader.new()
+	sh.code = "shader_type spatial; render_mode cull_disabled; uniform vec3 sky_color : source_color = vec3(0.6,0.7,0.8); uniform float disc = 1.0; void fragment(){ if (disc > 0.5 && distance(UV,vec2(0.5)) > 0.5) discard; ALBEDO = mix(vec3(0.05,0.18,0.22),sky_color,0.45); ROUGHNESS = 0.15; METALLIC = 0.2; }"
+	water_mat.shader = sh
+	water_mat.set_shader_parameter("disc",1.0)
+	var plane := PlaneMesh.new(); plane.size = Vector2(130,130)
+	inst(plane,water_mat).position = Vector3(LAKE.x,-2.0,LAKE.y)
+
+func build_vegetation() -> void:
+	kinds = [tree_cone(),tree_round(),tree_palm()]
+	var cells := {}
+	for ix in range(-82,83):
+		for iz in range(-82,83):
+			var x := ix*14.0+hash2(ix,iz)*10.0-5.0
+			var z := iz*14.0+hash2(iz,ix+7)*10.0-5.0
+			if Vector2(x,z).length() > 1150 or road_dist(x,z) < 11: continue
+			var shore := Vector2(x,z).distance_to(LAKE)
+			if shore < 72: continue
+			if hash2(ix+31,iz+17) > (0.55 if forest(x,z) else 0.04): continue
+			if reserved(x,z,3.0): continue
+			var y := hgt(x,z)
+			if y > 100: continue
+			var kind := 2 if shore < 110 else 0 if forest(x,z) else 1
+			var key := Vector3i(floori(x/150),floori(z/150),kind)
+			if not cells.has(key): cells[key] = []
+			var size := 0.8+hash2(ix,iz+3)*0.6
+			var basis_t := Basis(Vector3.UP,hash2(ix+5,iz)*TAU).scaled(Vector3.ONE*size)
+			cells[key].append(Transform3D(basis_t,Vector3(x,y-0.2,z)))
+			trees[Vector2i(floori(x/4),floori(z/4))] = Vector2(x,z)
 	tree_cells(cells,func(key): return kinds[key.z],"trees_near")
 	var far := {}
 	for key in cells:
@@ -143,6 +194,15 @@ func tree_cells(cells: Dictionary, mesh_for: Callable, group: String) -> void:
 	grass_mesh = st.commit()
 	var gsh := Shader.new(); gsh.code = "shader_type spatial;render_mode cull_disabled;uniform float fade = 48.0;void vertex(){VERTEX *= 1.0-smoothstep(fade*.65,fade,distance((MODEL_MATRIX*vec4(VERTEX,1.)).xyz,CAMERA_POSITION_WORLD));VERTEX.x+=sin(TIME*2.+MODEL_MATRIX[3].x+NODE_POSITION_WORLD.z+float(INSTANCE_ID))*.25*VERTEX.y*VERTEX.y;}void fragment(){ALBEDO=vec3(.34,.21,.035);EMISSION=vec3(.015,.009,0.);NORMAL=(VIEW_MATRIX*vec4(0.,1.,0.,0.)).xyz;}"
 	grass_mat.shader = gsh
+
+func tree_cells(cells: Dictionary, mesh_for: Callable, group: String) -> void:
+	for key in cells:
+		var list: Array = cells[key]
+		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = mesh_for.call(key); mm.instance_count = list.size()
+		for i in list.size(): mm.set_instance_transform(i,list[i])
+		var o := MultiMeshInstance3D.new(); o.multimesh = mm; o.cast_shadow = 0
+		add_child(o); o.add_to_group(group)
 
 func update_grass(at: Vector3) -> void:
 	var c := Vector2i(floori(at.x/16),floori(at.z/16))

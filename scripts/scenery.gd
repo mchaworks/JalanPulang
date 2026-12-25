@@ -212,9 +212,6 @@ func scenery_start() -> void:
 
 func scenery(dt: float) -> void:
 	day_t = fmod(day_t+dt,DAY_STEP*TIMES.size())
-	water_mat.set_shader_parameter("sky_color",horizon)
-	for r in get_tree().get_nodes_in_group("river"): r.material_override.set_shader_parameter("sky_color",horizon)
-	fireflies.emitting = night > 0.4 and weather != 2
 	# langit dan lampu cukup 5x per detik; mengubah langit tiap frame itu mahal
 	sky_t += dt
 	if sky_t < 0.2: return
@@ -242,5 +239,8 @@ func scenery(dt: float) -> void:
 	road_mat.roughness = 0.22 if wet else 0.95
 	road_mat.metallic = 0.3 if wet else 0.0
 	road_mat.albedo_color = Color(0.65,0.65,0.7) if wet else Color.WHITE
+	water_mat.set_shader_parameter("sky_color",horizon)
+	for r in get_tree().get_nodes_in_group("river"): r.material_override.set_shader_parameter("sky_color",horizon)
+	fireflies.emitting = night > 0.4 and weather != 2
 	rain_sound()
 	rain.position = cam.position+Vector3.UP*7
