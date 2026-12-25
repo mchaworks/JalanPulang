@@ -1,0 +1,7 @@
+{$DOMAIN} {
+	reverse_proxy nakama:7350
+}
+
+{$VOICE_DOMAIN} {
+	reverse_proxy livekit:7880
+}

@@ -1,0 +1,27 @@
+name: Tes
+on: [push, workflow_dispatch]
+jobs:
+  game:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Jalankan game, lalu tes 2 pemain dengan server asli
+        shell: bash
+        run: |
+          curl -sSLf -o /tmp/g.zip https://github.com/godotengine/godot/releases/download/4.5-stable/Godot_v4.5-stable_linux.x86_64.zip
+          unzip -q /tmp/g.zip -d /tmp
+          G=/tmp/Godot_v4.5-stable_linux.x86_64
+          (cd server && docker compose up -d)
+          for i in $(seq 60); do curl -sf http://127.0.0.1:7350/ >/dev/null && break; sleep 3; done
+          $G --headless --import 2>&1 | tee log.txt
+          timeout 120 $G --headless --quit-after 600 2>&1 | tee -a log.txt
+          ! grep -E "SCRIPT ERROR|Parse Error|^ERROR:" log.txt
+          echo "== tes relay"; timeout 200 $G --headless -s tes/e2e.gd
+          curl -sSLf -o /tmp/lk.zip https://github.com/NodotProject/godot-livekit/releases/download/v0.4.0/godot-livekit-release.zip
+          unzip -q /tmp/lk.zip -d .
+          $G --headless --import || true
+          echo "== tes livekit"; timeout 200 $G --headless -s tes/e2e.gd
+      - name: Log server
+        if: always()
+        working-directory: server
+        run: docker compose logs nakama livekit

@@ -1,0 +1,8 @@
+.godot/
+*.apk
+
+profile.cfg
+addons/godot-livekit/
+android/
+*.apk
+.env

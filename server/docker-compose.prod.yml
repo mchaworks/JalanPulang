@@ -1,0 +1,64 @@
+# VPS dengan domain. Isi .env: DOMAIN, DB_PASSWORD, SERVER_KEY, SESSION_KEY, REFRESH_KEY, HTTP_KEY, CONSOLE_PASSWORD, VOICE_DOMAIN, LIVEKIT_KEY, LIVEKIT_SECRET (min 32 karakter)
+# VOICE_DOMAIN = subdomain kedua ke IP yang sama. Buka port 80, 443, 7881/tcp, 7882/udp
+# Jalankan: docker compose -f docker-compose.prod.yml up -d
+services:
+  postgres:
+    image: postgres:12.2-alpine
+    restart: always
+    environment:
+      - POSTGRES_DB=nakama
+      - POSTGRES_PASSWORD=${DB_PASSWORD}
+    volumes:
+      - data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "nakama"]
+      interval: 3s
+      retries: 10
+  nakama:
+    image: registry.heroiclabs.com/heroiclabs/nakama:3.21.0
+    volumes:
+      - ./modules:/nakama/data/modules
+    restart: always
+    entrypoint:
+      - "/bin/sh"
+      - "-ec"
+      - >
+        /nakama/nakama migrate up --database.address postgres:${DB_PASSWORD}@postgres:5432/nakama &&
+        exec /nakama/nakama --database.address postgres:${DB_PASSWORD}@postgres:5432/nakama
+        --socket.server_key ${SERVER_KEY} --session.encryption_key ${SESSION_KEY}
+        --session.refresh_encryption_key ${REFRESH_KEY} --runtime.http_key ${HTTP_KEY}
+        --console.password ${CONSOLE_PASSWORD}
+        --runtime.env LIVEKIT_URL=wss://${VOICE_DOMAIN} --runtime.env LIVEKIT_API=http://livekit:7880
+        --runtime.env LIVEKIT_KEY=${LIVEKIT_KEY} --runtime.env LIVEKIT_SECRET=${LIVEKIT_SECRET}
+    depends_on:
+      postgres:
+        condition: service_healthy
+  livekit:
+    image: livekit/livekit-server:v1.9.1
+    restart: always
+    environment:
+      - "LIVEKIT_KEYS=${LIVEKIT_KEY}: ${LIVEKIT_SECRET}"
+      - |
+        LIVEKIT_CONFIG=port: 7880
+        rtc:
+          tcp_port: 7881
+          udp_port: 7882
+          use_external_ip: true
+    ports:
+      - "7881:7881"
+      - "7882:7882/udp"
+  caddy:
+    image: caddy:2
+    restart: always
+    environment:
+      - DOMAIN=${DOMAIN}
+      - VOICE_DOMAIN=${VOICE_DOMAIN}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - caddy:/data
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+volumes:
+  data:
+  caddy:

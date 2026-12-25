@@ -1,0 +1,92 @@
+extends "res://scripts/settings.gd"
+
+func _ready() -> void:
+	var s := Sky.new(); s.sky_material = sky
+	s.radiance_size = Sky.RADIANCE_SIZE_32; sky.sun_angle_max = 12.0; sky.sun_curve = 0.08
+	env.background_mode = Environment.BG_SKY; env.sky = s; env.fog_enabled = true; env.fog_sky_affect = 0.0
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY; env.tonemap_mode = Environment.TONE_MAPPER_FILMIC; env.tonemap_exposure = 0.85; env.ambient_light_energy = 0.6
+	var we := WorldEnvironment.new(); we.environment = env; add_child(we)
+	sun.rotation_degrees = Vector3(-28,35,0); sun.shadow_enabled = true; sun.light_color = Color("ffe2ae")
+	sun.directional_shadow_max_distance = 40; add_child(sun)
+	build_world(); set_weather()
+	body = load("res://motor.glb").instantiate(); bike.add_child(body); add_child(bike)
+	Merge.optimize(body,"motor")
+	for n in ["fw","bw","front","rider","tangan"]: parts[n] = body.find_child(n,true,false)
+	var spion := preload("res://scripts/spion.gd").new(); spion.game = self; parts["front"].add_child(spion)
+	ped = load("res://orang.glb").instantiate(); add_child(ped)
+	Merge.optimize(ped,"orang")
+	cam.fov = 72; cam.far = 2500; add_child(cam); cam.current = true
+	for i in 30: update_grass(ppos)
+	hud = load("res://hud.gd").new(); hud.game = self
+	var layer := CanvasLayer.new(); add_child(layer); layer.add_child(hud)
+	var gen := AudioStreamGenerator.new(); gen.mix_rate = 22050; gen.buffer_length = 0.1
+	var au := AudioStreamPlayer.new(); au.stream = gen; add_child(au); au.play(); engine = au.get_stream_playback()
+	online_start()
+	scenery_start()
+	social_start()
+	settings_start()
+
+func _process(delta: float) -> void:
+	var dt := minf(delta,0.05)
+	drive(dt)
+	if foot: walk(dt)
+	bike.position = pos; bike.rotation.y = yaw
+	body.rotation = Vector3(-pit,0,-lean); body.position.y = (0.68 if pit > 0 else 0.75)*sin(absf(pit))
+	for n in ["fw","bw"]:
+		var w: Node3D = parts[n]
+		if w: w.rotate_x(vel.length()*dt/0.375)
+	parts["front"].rotation.y = steer*0.35/(1+vel.length()/15)
+	var rider: Node3D = parts["rider"]
+	rider.visible = not foot and (cam_mode != 1 or in_menu)
+	parts["tangan"].visible = not foot and cam_mode == 1 and not in_menu
+	ped.visible = foot and (cam_mode == 0 or in_menu); ped.position = ppos; ped.rotation.y = pyaw
+	var at := ppos if foot else pos
+	update_camera(dt,at)
+	terrain_step()
+	update_grass(at)
+	send_state(dt)
+	scenery(dt)
+	social(dt)
+	settings(dt)
+	engine_sound()
+
+# ---- perakitan komponen online ----
+const Net := preload("res://scripts/net/net_manager.gd")
+const Players := preload("res://scripts/net/player_manager.gd")
+const Voice := preload("res://scripts/voice/voice_manager.gd")
+const Convoy := preload("res://scripts/social/convoy.gd")
+const RoomPanel := preload("res://scripts/ui/room_panel.gd")
+
+func online_start() -> void:
+	net = Net.new(); players = Players.new(); voice = Voice.new(); convoy = Convoy.new(); room_ui = RoomPanel.new()
+	mates = players.mates
+	voice.setup(net,players); convoy.setup(net); room_ui.setup(voice,convoy)
+	for n in [net,players,convoy,voice,room_ui]: add_child(n)
+	net.status_changed.connect(func(t): room_ui.status.text = t)
+	net.left.connect(func(): voice.reset(); players.clear(); convoy.reset())
+	net.message.connect(_on_net_message)
+	room_ui.enter_requested.connect(func(code, create, nick):
+		if code == "": net.leave()
+		else: net.join(code,create,{"name":nick,"lk":"1" if Voice.livekit_supported() else "0"}))
+
+func _on_net_message(op: int, from: String, data: String) -> void:
+	match op:
+		1: players.receive(from,data)
+		2: voice.receive_relay(from,data)
+		3: on_event(data)
+		4, 5:
+			var r = JSON.parse_string(Marshalls.base64_to_utf8(data))
+			if not r is Dictionary: return
+			if op == 4:
+				players.apply_roster(r["players"],net.session_id)
+				voice.set_mode(str(r["voice"]))
+				convoy.apply_roster(r,net.session_id)
+			else:
+				voice.connect_livekit(str(r["url"]),str(r["token"]))
+		7: net.leave("Kamu dikeluarkan dari room")
+
+func send_state(dt: float) -> void:
+	tick += dt
+	if tick > 0.1:
+		tick = 0
+		net.send_json(1,[pos.x,pos.y,pos.z,yaw,lean,pit,1 if foot else 0,ppos.x,ppos.y,ppos.z,pyaw])

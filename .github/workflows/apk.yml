@@ -1,0 +1,36 @@
+name: Build APK
+on: [push, workflow_dispatch]
+jobs:
+  apk:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {nama: stabil, preset: "Android", file: JalanPulang.apk}
+          - {nama: livekit, preset: "Android LiveKit", file: JalanPulang-livekit.apk}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: |
+          B=https://github.com/godotengine/godot/releases/download/4.5-stable
+          curl -sSLf -o /tmp/g.zip $B/Godot_v4.5-stable_linux.x86_64.zip
+          curl -sSLf -o /tmp/t.tpz $B/Godot_v4.5-stable_export_templates.tpz
+          unzip -q /tmp/g.zip -d /tmp
+          T=$HOME/.local/share/godot/export_templates/4.5.stable; mkdir -p $T $HOME/.config/godot
+          unzip -qj /tmp/t.tpz 'templates/android_*' templates/version.txt -d $T
+          keytool -genkeypair -keystore $HOME/debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -validity 9999 -dname CN=Debug
+          printf '[gd_resource type="EditorSettings" format=3]\n[resource]\nexport/android/android_sdk_path = "%s"\nexport/android/java_sdk_path = "%s"\nexport/android/debug_keystore = "%s/debug.keystore"\nexport/android/debug_keystore_user = "androiddebugkey"\nexport/android/debug_keystore_pass = "android"\n' "$ANDROID_HOME" "$JAVA_HOME_17_X64" "$HOME" > $HOME/.config/godot/editor_settings-4.5.tres
+          G=/tmp/Godot_v4.5-stable_linux.x86_64
+          EXTRA=""
+          if [ "${{ matrix.nama }}" = livekit ]; then
+            curl -sSLf -o /tmp/lk.zip https://github.com/NodotProject/godot-livekit/releases/download/v0.4.0/godot-livekit-release.zip
+            unzip -q /tmp/lk.zip -d .
+            printf '\n[editor_plugins]\nenabled=PackedStringArray("res://addons/jp_livekit/plugin.cfg")\n' >> project.godot
+            EXTRA=--install-android-build-template
+          fi
+          $G --headless --import || true  # editor headless bisa crash saat keluar dengan GDExtension
+          $G --headless $EXTRA --export-debug "${{ matrix.preset }}" $PWD/${{ matrix.file }} || true
+          test -f ${{ matrix.file }}
+      - uses: actions/upload-artifact@v4
+        with: {name: "JalanPulang-${{ matrix.nama }}", path: "${{ matrix.file }}"}
