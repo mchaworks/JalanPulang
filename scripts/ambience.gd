@@ -45,7 +45,7 @@ func _process(dt: float) -> void:
 	var speed: float = 0.0 if game.foot else game.vel.length()
 	var want := {
 		"angin": 0.25+0.5*smoothstep(10.0,45.0,at.y)+0.4*smoothstep(8.0,28.0,speed),
-		"burung": 0.0 if night or rain else 0.45+0.35*woods-0.3*town,
+		"burung": 0.0 if night or rain else 0.3+0.25*woods-0.2*town,
 		"jangkrik": 0.6 if night and not rain else 0.0,
 		"hutan": woods*0.8, "danau": lake*0.85, "ombak": sea, "kota": town*0.6,
 		"hujan": 0.8 if rain else 0.0,

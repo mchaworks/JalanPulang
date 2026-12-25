@@ -38,6 +38,7 @@ func chunk_arrays(h: PackedFloat32Array, x0: float, z0: float, s: int, drop: flo
 			elif y < 65 and not forest(x,z) and noise(x/120+9,z/120+4) > 0.55: c = c.lerp(Color("7f9a3c"),0.7)
 			if y < 2 and lake_d(Vector2(x,z)) < 80: c = Color("a89a74")  # tepian pasir
 			if at_sea(x,z,20.0): c = Color("e8d5a4")  # pantai
+			if s == 1 and road_dist(x,z) < 12: y -= 0.4  # tanah tidak menembus aspal
 			# versi jauh diturunkan dekat jalan supaya tidak menembus aspal
 			if s > 1 and road_dist(x,z) < 40: y -= 2.0
 			v.append(Vector3(x,y,z)); nm.append(normal); col.append(c.darkened(noise(x/11,z/11)*0.16))
@@ -227,13 +228,13 @@ func build_lake() -> void:
 
 func build_grass() -> void:
 	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for k in 5:
-		var x := cos(k*1.26)*0.25; var z := sin(k*1.26)*0.25
-		for v in [Vector3(x-0.1,0,z),Vector3(x+0.1,0,z),Vector3(x*2,0.5+k%3*0.12,z*2)]:
+	for k in 7:
+		var x := cos(k*0.9)*0.25; var z := sin(k*0.9)*0.25
+		for v in [Vector3(x-0.04,0,z),Vector3(x+0.04,0,z),Vector3(x*1.5,0.3+k%3*0.09,z*1.5)]:
 			st.set_normal(Vector3.UP); st.add_vertex(v)
 	grass_mesh = st.commit()
 	sites()  # harus sudah jadi sebelum dibaca thread
-	var gsh := Shader.new(); gsh.code = "shader_type spatial;render_mode cull_disabled;uniform float fade = 48.0;varying float h;void vertex(){h=clamp(VERTEX.y/0.7,0.0,1.0);VERTEX *= 1.0-smoothstep(fade*.65,fade,distance((MODEL_MATRIX*vec4(VERTEX,1.)).xyz,CAMERA_POSITION_WORLD));VERTEX.x+=sin(TIME*2.+MODEL_MATRIX[3].x+NODE_POSITION_WORLD.z+float(INSTANCE_ID))*.25*VERTEX.y*VERTEX.y;}void fragment(){ALBEDO=mix(vec3(.42,.31,.08),vec3(.78,.62,.2),h);EMISSION=ALBEDO*.08;NORMAL=(VIEW_MATRIX*vec4(0.,1.,0.,0.)).xyz;}"
+	var gsh := Shader.new(); gsh.code = "shader_type spatial;render_mode cull_disabled;uniform float fade = 48.0;varying float h;void vertex(){h=clamp(VERTEX.y/0.7,0.0,1.0);VERTEX *= 1.0-smoothstep(fade*.65,fade,distance((MODEL_MATRIX*vec4(VERTEX,1.)).xyz,CAMERA_POSITION_WORLD));VERTEX.x+=sin(TIME*2.+MODEL_MATRIX[3].x+NODE_POSITION_WORLD.z+float(INSTANCE_ID))*.25*VERTEX.y*VERTEX.y;}void fragment(){ALBEDO=mix(vec3(.24,.33,.1),vec3(.6,.6,.25),h);EMISSION=ALBEDO*.08;NORMAL=(VIEW_MATRIX*vec4(0.,1.,0.,0.)).xyz;}"
 	grass_mat.shader = gsh
 
 func build_vegetation() -> void:

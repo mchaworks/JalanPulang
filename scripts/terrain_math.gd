@@ -163,11 +163,12 @@ func forest(x: float, z: float) -> bool:
 
 func hgt(x: float, z: float) -> float:
 	var r := Vector2(x,z).length(); var a := atan2(z,x)
-	var h := noise(x/130,z/130)*30+noise(x/23,z/23)*3-4+pow(noise(x/260+3,z/260),2.0)*60+smoothstep(1040.0,1330.0,r)*(90+noise(x/110,z/110)*240)
+	var h := noise(x/130,z/130)*9+noise(x/23,z/23)*1.2-1+pow(noise(x/260+3,z/260),2.0)*14+smoothstep(1040.0,1330.0,r)*(90+noise(x/110,z/110)*240)
+	h = lerpf(0.8,h,smoothstep(90.0,180.0,lake_d(Vector2(x,z))))  # tepi danau landai
 	for zone in ZONES:  # bentuk bukit dan padang
 		h = lerpf(zone[2],h,smoothstep(zone[3],zone[4],Vector2(x,z).distance_to(zone[1])))
 	var road := road_info(x,z)
-	h = lerpf(road.y,h,smoothstep(17.0,58.0,road.x))
+	h = lerpf(road.y,h,smoothstep(22.0,130.0,road.x))
 	var bank := maxf(smoothstep(10.0,22.0,river_dist(x,z)),smoothstep(60.0,95.0,absf(r-rr(a))))
 	h = lerpf(ry(a)-5.0,h,bank)
 	h = lerpf(-4.0,h,smoothstep(38.0,70.0,lake_d(Vector2(x,z))))

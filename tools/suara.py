@@ -23,24 +23,21 @@ def save(name,buf,peak=0.7):
     subprocess.run(['ffmpeg','-loglevel','error','-y','-f','s16le','-ar',str(SR),'-ac',str(buf.shape[0]),'-i','-','-c:a','libvorbis','-q:a','4',f'audio/{name}.ogg'],input=pcm,check=True)
 def stereo(fn): return np.stack([fn(),fn()])
 
-def birds(buf,count,far=0.0):
+def birds(buf,count,far=0.0):  # siulan lembut, jarang, nada bulat
     L=buf.shape[1]/SR
     for _ in range(count):
-        kind=R.integers(4); base=R.uniform(2200,4800); pan=R.uniform(.1,.9); g=R.uniform(.15,1)*(1-far)
-        t0=R.uniform(0,L); gap=R.uniform(.09,.2); note=R.uniform(.05,.13)
-        for k in range(R.integers(2,9)):
-            n=int(note*SR); u=np.linspace(0,1,n)
-            if kind==0: f=base*(1+.35*u)          # siulan naik
-            elif kind==1: f=base*(1.3-.5*u**.5)   # cicit turun
-            elif kind==2: f=base*(1+.12*np.sin(2*np.pi*R.uniform(3,6)*u))  # getar
-            else: f=base*.45*(1+.08*np.sin(np.pi*u))  # tekukur
-            s=tone(f)*env(n,.25,.8); t=t0+k*gap*(1+R.uniform(-.15,.15))
-            for d,a in ((0,1),(.07,.18),(.16,.08)): put(buf,t+d,s,pan,g*a)  # pantulan
+        base=R.uniform(1700,2900); pan=R.uniform(.15,.85); g=R.uniform(.3,.7)*(1-far)
+        t0=R.uniform(0,L); gap=R.uniform(.22,.34); slide=R.uniform(-.18,.18)
+        for k in range(R.integers(2,4)):
+            n=int(R.uniform(.11,.18)*SR); u=np.linspace(0,1,n)
+            f=base*(1+slide*np.sin(np.pi*u*.5))*(1-.06*k)
+            s=tone(f,(1,.05))*np.sin(np.pi*u)**2
+            for d,a in ((0,1),(.09,.2),(.19,.08)): put(buf,t0+k*gap+d,s,pan,g*a)
 
 N=SR*24
 save('angin',stereo(lambda:band(N,60,500,-.6)*swell(N,.25,.7)+.35*band(N,300,1400)*swell(N,.5,.9)**2+.08*band(N,2500,7000)*swell(N,.8,.8)),0.6)
-b=stereo(lambda:band(N,200,3000,-.5)*.006); birds(b,26); save('burung',b)
-b=stereo(lambda:band(N,100,900,-.7)*swell(N,.2,.5)*.05+band(N,2500,8000)*swell(N,1.5,.8)*.012); birds(b,16,.4); save('hutan',b,0.6)
+b=stereo(lambda:band(N,200,3000,-.5)*.006); birds(b,9); save('burung',b,0.4)
+b=stereo(lambda:band(N,100,900,-.7)*swell(N,.2,.5)*.05+band(N,2500,8000)*swell(N,1.5,.8)*.012); birds(b,6,.5); save('hutan',b,0.6)
 b=stereo(lambda:band(N,80,600,-.5)*.004)
 for c in range(9):  # tiap jangkrik punya nada dan ritme sendiri
     f=R.uniform(3600,5200); per=24/round(24/R.uniform(.45,1.1)); pan=R.uniform(0,1); g=R.uniform(.05,.4); t0=R.uniform(0,per)

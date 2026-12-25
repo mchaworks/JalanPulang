@@ -157,7 +157,7 @@ func build_lakeside(boxes: Array) -> void:
 	for i in 300:
 		var t := i*TAU/300.0
 		var p := lake_point(t,LAKE_ROAD-3.2); var q := lake_point(t+TAU/300.0,LAKE_ROAD-3.2)
-		if Geometry2D.get_closest_point_to_segment(p,LINK_A,LINK_B).distance_to(p) < 9.0: continue
+		if Geometry2D.get_closest_point_to_segment(p,LINK_A,LINK_B).distance_to(p) < 9.0 or branch_dist(p) < 9.0: continue
 		var h := atan2(q.x-p.x,q.y-p.y)
 		var base := Vector3(p.x,1.2,p.y)
 		part(boxes,base,h,Vector3(0,0.4,0),Vector3(0.14,0.8,0.14),"8f9498")

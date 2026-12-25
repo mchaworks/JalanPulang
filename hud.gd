@@ -129,7 +129,9 @@ func _process(d: float) -> void:
 		redraw_t = 0.0; queue_redraw()
 
 func text(t: String, center: Vector2, c: Color, fs := 14) -> void:
-	draw_string(ThemeDB.fallback_font,center+Vector2(-80,fs*0.36),t,HORIZONTAL_ALIGNMENT_CENTER,160,fs,c)
+	var w: float = ThemeDB.fallback_font.get_string_size(t,HORIZONTAL_ALIGNMENT_LEFT,-1,fs).x
+	var x: float = clampf(center.x-w*0.5,8.0,maxf(8.0,size.x-w-8.0))
+	draw_string(ThemeDB.fallback_font,Vector2(x,center.y+fs*0.36),t,HORIZONTAL_ALIGNMENT_LEFT,-1,fs,c)
 
 func icon(k: String, c: Vector2, ink: Color) -> void:
 	match k:
