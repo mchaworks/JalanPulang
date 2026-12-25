@@ -99,9 +99,11 @@ func build_extra_detail() -> void:
 	for s in sites():  # pelengkap SPBU
 		if s["kind"] != "spbu": continue
 		var p: Vector3 = road_point(s["a"],s["off"]); var h: float = s["h"]
-		for z in [-2.0,2.0]: part(wood,p,h,Vector3(0.9,0.55,z),Vector3(0.35,0.9,0.35),"c8382e")
 		part(wood,p,h,Vector3(-2.6,0.55,8.0-2.3),Vector3(0.5,0.09,1.8),"72503a")
-		sign_at(p+Vector3.UP*5.6,"SPBU Simpang")
+		for s_: float in [-1.0,1.0]:  # papan nama menempel di atap kanopi
+			part(wood,p,h,Vector3(s_*3.92,5.2,0),Vector3(0.05,0.75,4.2),"b23a2e")
+			call("papan",p,h,Vector3(s_*3.95,5.2,0),s_,4.2,0.75,"SPBU SIMPANG","b23a2e","ffffff")
+			get_child(get_child_count()-1).visibility_range_end = 120.0
 	batch(BoxMesh.new(),plain,wood)
 
 func scenery(dt: float) -> void:

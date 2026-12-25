@@ -54,7 +54,8 @@ func build_area() -> void:
 			put.call(-17,z,Vector3(0,0.45,dz),Vector3(0.48,0.08,0.48),"327b91")
 			put.call(-17,z,Vector3(0,0.75,dz*1.22),Vector3(0.48,0.55,0.07),"327b91")
 			for dx in [-0.19,0.19]: put.call(-17,z,Vector3(dx,0.22,dz),Vector3(0.06,0.44,0.4),"327b91")
-	sign_at(Vector3(-12.8,PAD_Y+2.9,112.5),"Warung Ranau\nkopi · pisang goreng")
+	papan(Vector3(-10,PAD_Y,112.5),0.0,Vector3(-2.89,2.45,0),-1.0,3.6,0.5,"WARUNG KOPI RANAU\nkopi · pisang goreng")
+	part(fine,Vector3(-10,PAD_Y,112.5),0.0,Vector3(-2.8,2.72,0),Vector3(0.18,0.18,7.9),"72503a",false)
 	# gazebo
 	for x in [-2.0,2.0]:
 		for z in [-2.0,2.0]: put.call(-30,62,Vector3(x,1.35,z),Vector3(0.22,2.7,0.22),"72503a")
@@ -77,8 +78,8 @@ func build_area() -> void:
 	sign_at(Vector3(-40,PAD_Y+1.6,87),"Spot foto",true)
 	sign_at(Vector3(565,6.0,8),"Danau Ranau\n600 m",true)
 	var plain := StandardMaterial3D.new(); plain.vertex_color_use_as_albedo = true; plain.vertex_color_is_srgb = true; plain.roughness = 0.95
-	for set_ in [[BoxMesh.new(),b],[PrismMesh.new(),roof]]:
-		batch_one(set_[0],plain,set_[1],"detail")
+	for set_ in [[bulat(),b],[atap(0.22),roof]]:
+		batch_one(set_[0],bulat_mat(true) if set_[1] == b else plain,set_[1],"detail")
 		(get_child(get_child_count()-1) as MultiMeshInstance3D).cast_shadow = 1
 	batch_one(BoxMesh.new(),lamp_mat,lamps,"detail")
 
@@ -231,4 +232,4 @@ func build_facilities() -> void:
 		part(w,at,0.0,Vector3(0,0.12,0),Vector3(3.6,0.35,1.2),"7a4a2c")
 		for z in [-0.62,0.62]: part(w,at,0.0,Vector3(0,0.34,z),Vector3(3.6,0.16,0.1),["c8382e","4f6fa8"][i])
 	var plain := StandardMaterial3D.new(); plain.vertex_color_use_as_albedo = true; plain.vertex_color_is_srgb = true; plain.roughness = 0.9
-	batch(BoxMesh.new(),plain,w,"detail"); batch(BoxMesh.new(),lamp_mat,glow,"detail")
+	batch(bulat(),bulat_mat(true),w,"detail"); batch(BoxMesh.new(),lamp_mat,glow,"detail")

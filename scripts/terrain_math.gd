@@ -73,12 +73,23 @@ func river_dist(x: float, z: float) -> float:  # jarak menyamping dari garis sun
 func on_river(x: float, z: float) -> bool:
 	return river_dist(x,z) < 22 and absf(Vector2(x,z).length()-rr(atan2(z,x))) < 95
 
+# jarak diukur tegak lurus jalan: geser radial saja membuat bangunan mepet di ruas yang miring
+const MUNDUR := 16.0  # pusat rumah ke as jalan, paling dekat
+
 func add_site(a: float, off: float, kind: String, idx: int) -> void:
-	if (kind == "house" or kind == "pole") and off > 0 and on_spoke(a,rr(a)+off,9.0): return
+	var luar := off > 60.0 and kind != "spot"  # desa di lingkar luar
+	if kind != "spot":
+		var base := r2(a)-rr(a) if luar else 0.0
+		var sisi := off-base
+		if kind == "house" or kind == "spbu": sisi = signf(sisi)*maxf(absf(sisi),MUNDUR)
+		var miring := (r2(a+0.001)-r2(a-0.001) if luar else rr(a+0.001)-rr(a-0.001))/0.002/(r2(a) if luar else rr(a))
+		off = base+sisi*sqrt(1.0+miring*miring)
+	if (kind == "house" or kind == "pole") and off > 0 and on_spoke(a,rr(a)+off,13.0): return
 	var p := Vector2(cos(a),sin(a))*(rr(a)+off)
-	if (kind == "house" or kind == "pole") and branch_dist(p) < 9.0: return
-	if kind == "house" and road_dist(p.x,p.y) < 7.6: return
-	var q := Vector2(cos(a+0.01),sin(a+0.01))*(rr(a+0.01)+off)
+	if (kind == "house" or kind == "pole") and branch_dist(p) < 14.0: return
+	if kind == "house" and road_dist(p.x,p.y) < 12.0: return
+	var rq := r2(a+0.01)+off-(r2(a)-rr(a)) if luar else rr(a+0.01)+off
+	var q := Vector2(cos(a+0.01),sin(a+0.01))*rq
 	var s := {"p":p,"h":atan2(q.x-p.x,q.y-p.y),"a":a,"off":off,"kind":kind,"i":idx}
 	site_list.append(s)
 	var c := Vector2i(floori(p.x/16),floori(p.y/16))
@@ -93,7 +104,7 @@ func sites() -> Array:
 		if absf(wrapf(a-RIVER_A,-PI,PI))*rr(a) > 24: add_site(a,7.5,"pole",i)
 	for i in 36:
 		var a := 0.03+i*TAU/36.0
-		var off := -9.0 if i%2 == 0 else 9.0
+		var off := -14.0 if i%2 == 0 else 14.0
 		if absf(wrapf(a-RIVER_A,-PI,PI))*rr(a) < 60 or absf(wrapf(a-SPBU_A,-PI,PI))*rr(a) < 30: continue
 		if lake_d((Vector2(cos(a),sin(a))*(rr(a)+off))) < 75: continue
 		add_site(a,off,"house",i)
@@ -108,8 +119,8 @@ func sites() -> Array:
 		for k in range(-half,half+1):
 			if k == 0: continue
 			var a := mid+k*9.0/r2(mid)
-			for side in [-21.0,-11.0,11.0,21.0]:
-				if half < 4 and absf(side) > 15: continue
+			for side in [-28.0,-15.0,15.0,28.0]:
+				if half < 4 and absf(side) > 16: continue
 				n += 1
 				add_site(a,r2(a)+side-rr(a),"house",n)
 				if site_list[-1]["i"] == n: site_list[-1]["side"] = side

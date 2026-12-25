@@ -114,7 +114,6 @@ func build_roadside() -> void:
 			var style := int(hash2(i,41)*3.0)%3
 			if style > 0:
 				call("warung",boxes,lamps,p,h,front,i,style)
-				sign_at(p+Vector3.UP*3.3+Basis(Vector3.UP,h).x*front*3.0,["Warung Bu Sri\nkopi panas","Tambal Ban\n24 jam","Warung Pulang\nmampir dulu"][(i/3)%3])
 				continue
 			var wall: String = ["b9794a","8a6440","a9bdb0","d8cdb4"][int(hash2(i,8)*4.0)%4]
 			part(boxes,p,h,Vector3(0,1.3,0),Vector3(3.5,2.8,5),wall)
@@ -130,8 +129,6 @@ func build_roadside() -> void:
 			part(boxes,p,h,Vector3(front*2.45,2.35,0),Vector3(1.5,0.1,5.2),"c9a15a" if warung else "7b6a58")  # teras
 			for z in [-2.4,2.4]: part(boxes,p,h,Vector3(front*3.05,1.15,z),Vector3(0.1,2.3,0.1),"6b4a2f")
 			part(lamps,p,h,Vector3(front*2.9,2.05,0),Vector3(0.22,0.3,0.22),"ffb050")
-			if warung:
-				sign_at(p+Vector3.UP*3.0+Basis(Vector3.UP,h).x*front*3.2,["Warung Bu Sri\nkopi panas","Tambal Ban\n24 jam","Warung Pulang\nmampir dulu"][(i/3)%3])
 			if warung:
 				part(boxes,p,h,Vector3(2.3 if site["off"] < 0 else -2.3,0.45,0),Vector3(0.5,0.1,2.6),"6b4a2f")
 			house_detail(lamps,p,h,front,warung,i)
@@ -160,7 +157,7 @@ func build_roadside() -> void:
 	var plain := StandardMaterial3D.new(); plain.vertex_color_use_as_albedo = true; plain.roughness = 0.95
 	lamp_mat.vertex_color_use_as_albedo = true; lamp_mat.emission_enabled = true; lamp_mat.emission = Color("ffb347")
 	var box := BoxMesh.new(); var prism := PrismMesh.new()
-	batch(box,plain,boxes); batch(prism,plain,roofs); batch(box,lamp_mat,lamps)
+	batch(bulat(),bulat_mat(),boxes); batch(atap(0.5),atap_mat(),roofs); batch(miring(),atap_mat(),teras_list); batch(box,lamp_mat,lamps)
 	batch(call("hip_mesh"),plain,get("hips"))
 	build_detail(plain)
 	build_destinations(plain)
@@ -408,7 +405,7 @@ func build_villages(boxes: Array, lamps: Array) -> void:
 		if town:  # deretan ruko bertingkat di belakang rumah
 			for k in range(-4,5):
 				var a := mid+k*10.0/r2(mid)
-				var off := r2(a)+33.0-rr(a)
+				var off := r2(a)+41.0-rr(a)
 				if on_spoke(a,rr(a)+off,9.0): continue
 				var p := road_point(a,off)
 				var high := 6.0+hash2(k,half+n)*5.0
@@ -651,7 +648,9 @@ func build_detail(plain: Material) -> void:
 		var y := ground(q.x,q.y)
 		if y < -1.4 and i%5 == 0: part(pads,Vector3(q.x,-1.9,q.y),i,Vector3.ZERO,Vector3(0.6,0.03,0.6),"4f8a3a",false)
 		elif y > -2.5 and y < -1.2: part(reeds,Vector3(q.x,y,q.y),i,Vector3(0,0.7,0),Vector3(0.07,1.4+hash2(i,43),0.07),"7d8f3c",false)
-	batch(box,plain,fine+flowers+reeds+pads,"clutter")  # mesh dan material sama: 1 draw call per petak
+	batch(bulat(),bulat_mat(),paku,"clutter",0,32.0)
+	batch(bulat(),bulat_mat(),fine,"clutter")
+	batch(box,plain,flowers+reeds+pads,"clutter")  # mesh dan material sama: 1 draw call per petak
 	var hull := BoxMesh.new(); hull.size = Vector3(1.2,0.35,3.4)
 	var bow := PrismMesh.new(); bow.size = Vector3(1.2,0.9,0.35)
 	var rim := BoxMesh.new(); rim.size = Vector3(0.12,0.16,3.4)
@@ -706,16 +705,31 @@ func house_detail(lamps: Array, p: Vector3, h: float, front: float, warung: bool
 			q.call(Vector3(front*2.9,0.35,z),Vector3(0.3,0.34,0.3),"b5603a")
 			q.call(Vector3(front*2.9,0.68,z),Vector3(0.45,0.38,0.45),"4f8a3a")
 		return
-	for z in [3.3,4.4]: q.call(Vector3(front*1.0,0.32,z),Vector3(0.16,0.6,0.6),"222222")  # motor parkir
-	q.call(Vector3(front*1.0,0.62,3.85),Vector3(0.34,0.34,1.3),["c8382e","2f5c8a","333333"][i%3])
-	q.call(Vector3(front*1.0,0.95,3.25),Vector3(0.7,0.08,0.08),"333333")
+	var cat: String = ["c8382e","2f5c8a","333333"][i%3]
+	var m := func(y: float, z: float, s: Vector3, c: String): q.call(Vector3(front*1.0,y,z),s,c)
+	for z: float in [3.25,4.45]:
+		m.call(0.3,z,Vector3(0.14,0.6,0.36),"222222"); m.call(0.3,z,Vector3(0.14,0.36,0.6),"222222")
+		m.call(0.3,z,Vector3(0.18,0.14,0.14),"b8bcc0")
+		m.call(0.66,z,Vector3(0.2,0.07,0.5),cat)  # spakbor
+	m.call(0.36,3.85,Vector3(0.24,0.26,0.5),"55585c")  # mesin
+	m.call(0.48,3.85,Vector3(0.14,0.12,1.2),"333333")  # rangka
+	m.call(0.65,3.65,Vector3(0.3,0.26,0.5),cat)  # tangki
+	m.call(0.68,4.15,Vector3(0.28,0.14,0.62),"1a1a1a")  # jok
+	m.call(0.55,4.45,Vector3(0.1,0.22,0.1),"333333")
+	m.call(0.62,3.28,Vector3(0.22,0.7,0.09),"8a8e92")  # garpu
+	m.call(0.9,3.33,Vector3(0.28,0.22,0.2),cat)
+	m.call(1.02,3.33,Vector3(0.72,0.06,0.07),"333333")  # setang
 	q.call(Vector3(front*2.95,0.62,-1.2),Vector3(0.45,0.9,2.1),"8a6038")  # meja warung
 	for k in 6: q.call(Vector3(front*2.95,1.24,-2.0+k*0.32),Vector3(0.2,0.32,0.2),["d9433a","f0b429","5aa05a"][(i+k)%3])
-	for k in 10: q.call(Vector3(front*3.35,2.22,-2.34+k*0.52),Vector3(0.55,0.06,0.5),"c8382e" if k%2 == 0 else "f4ead6")  # tenda belang
+	teras(p,h,front,2.65,2.42,0.0,5.4,1.9,"c8382e")
 	for z in [0.9,1.8]:  # bangku
 		q.call(Vector3(front*2.9,0.55,z),Vector3(0.4,0.08,0.4),"6b4a2f")
 		q.call(Vector3(front*2.9,0.3,z),Vector3(0.1,0.45,0.1),"4a3320")
 	q.call(Vector3(front*2.3,2.62,0),Vector3(0.1,0.45,2.8),"2f5c8a")  # papan nama
+	papan(p,h,Vector3(front*2.36,2.62,0),front,2.6,0.4,["WARUNG BU SRI","WARUNG BAROKAH","WARUNG PULANG"][i%3],"2f5c8a","ffffff")
+	papan(p,h,Vector3(front*3.19,0.72,-1.2),front,1.1,0.55,"MIE REBUS 8rb\nKOPI 4rb\nES TEH 3rb","2c3a30","f4f4e8")
+	papan(p,h,Vector3(front*1.8,1.55,-0.95),front,0.6,0.22,"KASBON BESOK")
+	for y: float in [0.3,0.6,0.95]: deret_paku(p,h,front*3.18,y,-2.1,-0.3,0.3)
 
 func ruko(boxes: Array, lamps: Array, p: Vector3, h: float, high: float, k: int) -> void:
 	var wall: String = ["d8cdb4","b9794a","8fa9b5","c9a39a"][k]
@@ -728,8 +742,13 @@ func ruko(boxes: Array, lamps: Array, p: Vector3, h: float, high: float, k: int)
 	for z in [-3.45,-1.15,1.15,3.45]: q.call(Vector3(-3.03,high*0.5,z),Vector3(0.14,high,0.18),"efe6d0")  # pilar
 	q.call(Vector3(-3.04,1.15,0),Vector3(0.08,2.3,5.8),"6f747a")  # pintu gulung
 	for n in 7: q.call(Vector3(-3.1,0.3+n*0.3,0),Vector3(0.04,0.05,5.8),"50555a")
-	for n in 12: q.call(Vector3(-3.6,2.55,-3.2+n*0.58),Vector3(1.2,0.08,0.56),"c8382e" if (n+k)%2 == 0 else "f4ead6")  # kanopi
+	teras(p,h,-1.0,3.6,2.6,0.0,6.6,1.25,"c8382e")
 	q.call(Vector3(-3.12,3.0,0),Vector3(0.12,0.6,5.6),["2f5c8a","8a2f3c","2f6b45","c98a22"][k])  # papan toko
+	papan(p,h,Vector3(-3.19,3.0,0),-1.0,4.8,0.5,["TOKO MAJU JAYA","APOTEK SEHAT","TOKO BANGUNAN SUBUR","FOTOKOPI LANCAR"][k],["2f5c8a","8a2f3c","2f6b45","c98a22"][k],"ffffff")
+	papan(p,h,Vector3(-3.13,1.45,1.9),-1.0,0.9,0.4,"BUKA\n07.00 - 21.00")
+	papan(p,h,Vector3(-3.13,1.45,-1.9),-1.0,1.0,0.3,"DILARANG PARKIR","f0b429")
+	for z: float in [-2.85,2.85]:
+		for n in 7: kayu(p,h,Vector3(-3.13,0.3+n*0.3,z),Vector3(0.025,0.04,0.04),"cfd3d6")
 	for y in range(4,int(high),3):
 		for z in [-2.3,0.0,2.3]:
 			q.call(Vector3(-3.04,y,z),Vector3(0.08,1.45,1.5),"efe6d0")
@@ -742,13 +761,14 @@ func ruko(boxes: Array, lamps: Array, p: Vector3, h: float, high: float, k: int)
 		q.call(Vector3(3.2,y-0.3,1.6),Vector3(0.4,0.6,0.9),"d8d8d4")  # AC
 
 func spbu_detail(boxes: Array, lamps: Array, p: Vector3, h: float) -> void:
+	for z: float in [-2.0,2.0]:
+		for s: float in [-1.0,1.0]: nosel(p,h,s,z,"2f6b45" if s > 0 else "2f5c8a")
 	var q := func(o: Vector3, s: Vector3, c: String): part(fine,p,h,o,s,c)
 	for y in [4.45,4.75]: q.call(Vector3(0,y,0),Vector3(8.12,0.08,10.12),"f4f4ee")
 	for z in [-2.0,2.0]:
 		q.call(Vector3(0,0.28,z),Vector3(1.4,0.18,1.9),"d8d2c0")
 		for x in [-0.32,0.32]:
 			part(lamps,p,h,Vector3(x,1.3,z),Vector3(0.04,0.35,0.55),"9fe0c0")
-			q.call(Vector3(x*1.1,0.85,z+0.3),Vector3(0.12,0.5,0.1),"222222")
 	part(boxes,p,h,Vector3(0,1.5,8.0),Vector3(5,3.0,3.5),"e8e2d0")  # kantor
 	part(boxes,p,h,Vector3(0,3.15,8.0),Vector3(5.5,0.3,4.0),"b23a2e")
 	q.call(Vector3(0,0.95,6.22),Vector3(0.9,1.9,0.08),"5b3b25")
@@ -756,6 +776,11 @@ func spbu_detail(boxes: Array, lamps: Array, p: Vector3, h: float) -> void:
 	q.call(Vector3(3.5,1.8,-7.0),Vector3(0.25,3.6,0.25),"777c80")  # papan harga
 	q.call(Vector3(3.5,3.6,-7.0),Vector3(1.8,1.6,0.25),"b23a2e")
 	for n in 3: part(lamps,p,h,Vector3(3.5,4.05-n*0.45,-7.0),Vector3(1.4,0.28,0.3),"fff0c0")
+	for n in 3: papan(p,h,Vector3(3.5,4.05-n*0.45,-7.17),-1.0,1.35,0.26,["PERTALITE 10.000","PERTAMAX 12.500","SOLAR 6.800"][n],"ffffff")
+	for z: float in [-2.0,2.0]:
+		for s: float in [-1.0,1.0]:
+			papan(p,h,Vector3(s*0.36,1.68,z),s,0.5,0.2,"POMPA %d" % (1 if z < 0 else 2),"b23a2e","ffffff")
+			papan(p,h,Vector3(s*0.36,0.36,z),s,0.62,0.22,"DILARANG MEROKOK","f4d64a")
 
 func big_sign(at: Vector3, text: String) -> void:
 	sign_at(at,text)
@@ -763,7 +788,7 @@ func big_sign(at: Vector3, text: String) -> void:
 	l.visibility_range_end = 220.0; l.pixel_size = 0.014
 
 func build_destinations(plain: Material) -> void:
-	var wood := []; var lamps := []
+	var wood := []; var lamps := []; var atapsaung := []
 	for n in ZONES.size():
 		var zone: Array = ZONES[n]
 		var c: Vector2 = zone[1]
@@ -772,12 +797,203 @@ func build_destinations(plain: Material) -> void:
 			for z in [-2.0,2.0]: part(wood,c3,0.0,Vector3(x,1.3,z),Vector3(0.22,2.8,0.22),"6b4a2f")
 		if n == 0 or n == 2:
 			part(wood,c3,0.0,Vector3(0,0.15,0),Vector3(4.6,0.3,4.6),"8a6038")
-			part(wood,c3,0.0,Vector3(0,2.8,0),Vector3(5.4,0.25,5.4),"8a3f2c")
-			part(wood,c3,0.0,Vector3(0,3.15,0),Vector3(3.2,0.45,3.2),"7a3426")
+			part(wood,c3,0.0,Vector3(0,2.72,0),Vector3(5.0,0.16,5.0),"5b3b25")
+			part(atapsaung,c3,0.0,Vector3(0,3.45,0),Vector3(5.6,1.3,5.6),"8a3f2c")
+			for sx: float in [-1.0,1.0]: papan(c3,0.0,Vector3(sx*2.53,2.62,0),sx,2.6,0.34,zone[0])
 			part(lamps,c3,0.0,Vector3(0,2.5,0),Vector3(0.3,0.35,0.3),"ffc066")
-		big_sign(c3+Vector3.UP*4.6,zone[0])
+		if n != 0 and n != 2: big_sign(c3+Vector3.UP*4.6,zone[0])
 		var line: PackedVector2Array = branches[n]
 		var s := line[3]
 		sign_at(Vector3(s.x+6.5,hgt(s.x+6.5,s.y)+2.6,s.y),"Ke "+zone[0],true)
 	var box := BoxMesh.new()
-	batch(box,plain,wood); batch(box,lamp_mat,lamps)
+	batch(bulat(),bulat_mat(),wood); batch(atap(0.22),atap_mat(),atapsaung)
+	batch(box,lamp_mat,lamps)
+
+# --- detail bangunan: paku, papan, tulisan. Hanya digambar dari dekat supaya tetap ringan ---
+var paku: Array = []
+
+func kayu(p: Vector3, h: float, o: Vector3, s: Vector3, c: String) -> void:
+	part(paku,p,h,o,s,c,false)
+
+# papan menghadap sumbu x lokal (sisi = arah hadap), dengan paku di empat sudut dan tulisan
+func papan(p: Vector3, h: float, o: Vector3, sisi: float, lebar: float, tinggi: float, teks: String, cat := "e8dcc0", tinta := "2b1d12") -> void:
+	kayu(p,h,o,Vector3(0.05,tinggi,lebar),cat)
+	for y: float in [-1.0,1.0]:
+		for z: float in [-1.0,1.0]:
+			kayu(p,h,o+Vector3(sisi*0.032,y*(tinggi*0.5-0.035),z*(lebar*0.5-0.035)),Vector3(0.016,0.026,0.026),"3a3a3c")
+	var l := Label3D.new(); l.text = teks; l.font_size = 48; l.outline_size = 0
+	var baris := teks.split("\n")
+	var panjang := 1
+	for b in baris: panjang = maxi(panjang,b.length())
+	l.pixel_size = minf(tinggi*0.8/(baris.size()*62.0),lebar*0.88/(panjang*27.0))
+	l.modulate = Color(tinta); l.position = p+Basis(Vector3.UP,h)*(o+Vector3(sisi*0.034,0,0))
+	l.rotation.y = h+sisi*PI/2.0; l.visibility_range_end = 30.0
+	add_child(l)
+
+func deret_paku(p: Vector3, h: float, x: float, y: float, z0: float, z1: float, jarak := 0.35) -> void:
+	for n in int((z1-z0)/jarak)+1:
+		kayu(p,h,Vector3(x,y,z0+n*jarak),Vector3(0.022,0.026,0.026),"2e2e30")
+
+func detail_rumah(p: Vector3, h: float, front: float, i: int, base: float, top: float, door_z: float, cz: float, long: float) -> void:
+	var x := front*1.775
+	for y: float in [base+0.14,top-0.16]:  # balok dinding berpaku
+		kayu(p,h,Vector3(front*1.77,y,cz),Vector3(0.05,0.11,long),"6b4a2f")
+		deret_paku(p,h,front*1.805,y,cz-long*0.5+0.12,cz+long*0.5-0.12)
+	for k in 3: kayu(p,h,Vector3(front*1.855,base+0.9,door_z-0.2+k*0.2),Vector3(0.012,1.7,0.014),"2a1a10")  # alur papan pintu
+	for y: float in [0.25,0.9,1.55]:
+		kayu(p,h,Vector3(front*1.86,base+y,door_z-0.34),Vector3(0.02,0.14,0.07),"7a7a7e")  # engsel
+		deret_paku(p,h,front*1.866,base+y,door_z-0.2,door_z+0.3,0.2)
+	kayu(p,h,Vector3(front*1.88,base+0.95,door_z+0.28),Vector3(0.05,0.05,0.11),"d9b24a")  # gagang
+	papan(p,h,Vector3(x,base+1.62,door_z+0.66),front,0.34,0.2,"No. %d" % (i+1),"1f4f86","ffffff")
+	papan(p,h,Vector3(x,base+1.36,door_z+0.66),front,0.42,0.16,["RT 02 / RW 05","ADA ANJING GALAK","TERIMA JAHITAN","JUAL ES BATU"][i%4])
+	papan(p,h,Vector3(x,base+1.2,door_z-0.68),front,0.3,0.34,"PLN\n900 VA","d8d8d4")
+	kayu(p,h,Vector3(x,base+1.9,door_z-0.68),Vector3(0.025,1.05,0.025),"222222")  # kabel
+	kayu(p,h,Vector3(x+front*0.03,base+1.95,door_z+0.66),Vector3(0.12,0.2,0.3),"b23a2e")  # kotak surat
+	kayu(p,h,Vector3(x+front*0.095,base+1.99,door_z+0.66),Vector3(0.012,0.02,0.2),"1a1a1a")
+	for z: float in [cz-long*0.5+0.06,cz+long*0.5-0.06]:  # pipa talang dan klemnya
+		kayu(p,h,Vector3(x,(base+top)*0.5,z),Vector3(0.07,top-base,0.07),"6f747a")
+		for n in 3: kayu(p,h,Vector3(x,base+0.45+n*0.9,z),Vector3(0.09,0.04,0.1),"3a3a3c")
+
+# nosel: dudukan, badan, moncong, pelatuk, pelindung, lalu selang melengkung ke badan pompa
+func nosel(p: Vector3, h: float, s: float, z: float, warna: String) -> void:
+	var q := func(o: Vector3, u: Vector3, c: String): kayu(p,h,Vector3(s*o.x,o.y,z+o.z),u,c)
+	q.call(Vector3(0.33,1.16,0.3),Vector3(0.06,0.2,0.14),"2a2a2c")
+	q.call(Vector3(0.39,1.2,0.3),Vector3(0.09,0.09,0.09),warna)
+	q.call(Vector3(0.39,1.12,0.3),Vector3(0.07,0.1,0.07),warna)
+	tabung([Vector3(s*0.39,1.25,z+0.3),Vector3(s*0.41,1.36,z+0.24),Vector3(s*0.45,1.37,z+0.19)],p,h,0.016,"c4c9cc")
+	q.call(Vector3(0.45,1.13,0.3),Vector3(0.012,0.11,0.03),"b8bcc0")
+	q.call(Vector3(0.48,1.11,0.3),Vector3(0.012,0.15,0.055),"1a1a1a")
+	q.call(Vector3(0.45,1.035,0.3),Vector3(0.07,0.012,0.055),"1a1a1a")
+	tabung([Vector3(s*0.39,1.07,z+0.3),Vector3(s*0.75,-0.1,z+0.15),Vector3(s*0.31,0.55,z-0.1)],p,h,0.022,"141414")
+	for y: float in [0.55,1.07]: q.call(Vector3(0.36,y,0.3 if y > 1.0 else -0.1),Vector3(0.07,0.05,0.07),"d9b24a")
+
+# rangka rumah: kasau, reng/genteng, kusen jendela, balok teras, umpak
+func rangka(p: Vector3, h: float, front: float, base: float, top: float, rise: float, cz: float, long: float, layout: Array, pelana: bool, atap: String) -> void:
+	var warna := Color(atap)
+	for n in int((long+0.6)/0.45)+1:
+		var z := cz-(long+0.6)*0.5+n*0.45
+		for x: float in [-2.2,2.2]: kayu(p,h,Vector3(x*0.91,top-0.04,z),Vector3(0.6,0.09,0.07),"5b3b25")
+	for z: float in layout:
+		for x: float in [-1.8,1.8]:
+			var o := Vector3(x,base+1.45,cz+z*long/5.0)
+			for dy: float in [-0.5,0.5]: kayu(p,h,o+Vector3(0,dy,0),Vector3(0.09,0.08,0.96),"6b4a2f")
+			for dz: float in [-0.44,0.44]: kayu(p,h,o+Vector3(0,0,dz),Vector3(0.09,0.96,0.08),"6b4a2f")
+			for dz: float in [-0.16,0.16]: kayu(p,h,o+Vector3(0,0,dz),Vector3(0.05,0.8,0.025),"5b3b25")
+	for z: float in [cz-long*0.5,cz+long*0.5]:
+		for y: float in [base+0.06,top-0.06]: kayu(p,h,Vector3(0,y,z),Vector3(3.6,0.12,0.08),"6b4a2f")
+		for x: float in [-1.75,-0.6,0.6,1.75]:
+			kayu(p,h,Vector3(x,(base+top)*0.5,z),Vector3(0.09,top-base,0.06),"6b4a2f")
+	for z: float in [-2.4,2.4]:
+		kayu(p,h,Vector3(front*3.1,base+0.1,z),Vector3(0.22,0.16,0.22),"8a857c")
+		for k in 4: kayu(p,h,Vector3(front*(3.02-k*0.07),base+1.9+k*0.08,z),Vector3(0.08,0.09,0.07),"6b4a2f")
+	kayu(p,h,Vector3(front*3.1,base+2.2,0),Vector3(0.09,0.12,4.9),"5b3b25")
+
+# kotak bersudut tumpul: radiusnya tetap dalam meter berapa pun ukuran bendanya,
+# jadi tiang dan pipa tipis jadi bulat, dinding lebar cuma tepinya yang halus
+var _bulat: ArrayMesh
+var _bulat_mat: ShaderMaterial
+
+func bulat() -> ArrayMesh:
+	if _bulat: return _bulat
+	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var tri := func(v: Array):  # v: [sudut, arah normal]
+		var pos := []
+		for e in v: pos.append(e[0]*0.25+e[1]*0.25)
+		if (pos[1]-pos[0]).cross(pos[2]-pos[0]).dot(pos[0]+pos[1]+pos[2]) > 0.0:
+			v = [v[0],v[2],v[1]]; pos = [pos[0],pos[2],pos[1]]
+		for k in 3: st.set_normal(v[k][1]); st.add_vertex(pos[k])
+	var quad4 := func(v: Array): tri.call([v[0],v[1],v[2]]); tri.call([v[0],v[2],v[3]])
+	var sumbu := [Vector3.RIGHT,Vector3.UP,Vector3.BACK]
+	for d in 3:
+		var u: Vector3 = sumbu[(d+1)%3]; var w: Vector3 = sumbu[(d+2)%3]; var n: Vector3 = sumbu[d]
+		for a: float in [-1.0,1.0]:
+			var f := []  # sisi datar
+			for c: Vector2 in [Vector2(-1,-1),Vector2(1,-1),Vector2(1,1),Vector2(-1,1)]: f.append([n*a+u*c.x+w*c.y,n*a])
+			quad4.call(f)
+			for b: float in [-1.0,1.0]:  # tepi yang sejajar sumbu w
+				var c0: Vector3 = n*a+u*b-w; var c1: Vector3 = n*a+u*b+w
+				quad4.call([[c0,n*a],[c1,n*a],[c1,u*b],[c0,u*b]])
+	for x: float in [-1.0,1.0]:
+		for y: float in [-1.0,1.0]:
+			for z: float in [-1.0,1.0]:
+				var c := Vector3(x,y,z)
+				tri.call([[c,Vector3(x,0,0)],[c,Vector3(0,y,0)],[c,Vector3(0,0,z)]])
+	_bulat = st.commit()
+	return _bulat
+
+func bulat_mat(srgb := false) -> ShaderMaterial:
+	if _bulat_mat == null:
+		var sh := Shader.new()
+		sh.code = "shader_type spatial; uniform bool srgb; void vertex(){ vec3 s = vec3(length(MODEL_MATRIX[0].xyz),length(MODEL_MATRIX[1].xyz),length(MODEL_MATRIX[2].xyz)); float r = min(0.06,0.45*min(s.x,min(s.y,s.z))); vec3 c = sign(VERTEX-NORMAL*0.25); VERTEX = (c*(s*0.5-r)+NORMAL*r)/s; } void fragment(){ vec3 c = COLOR.rgb; if (srgb && !OUTPUT_IS_SRGB) c = pow(c,vec3(2.2)); ALBEDO = c; ROUGHNESS = 0.95; }"
+		_bulat_mat = ShaderMaterial.new(); _bulat_mat.shader = sh
+	if not srgb: return _bulat_mat
+	var m: ShaderMaterial = _bulat_mat.duplicate(); m.set_shader_parameter("srgb",true)
+	return m
+
+# tabung halus mengikuti lengkung tiga titik (koordinat lokal bangunan)
+func tabung(titik: Array, p: Vector3, h: float, jari: float, warna: String) -> void:
+	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var cincin := []
+	for i in 21:
+		var t := i/20.0
+		var a: Vector3 = titik[0]; var b: Vector3 = titik[1]; var c: Vector3 = titik[2]
+		var pos := a.lerp(b,t).lerp(b.lerp(c,t),t)
+		var arah := (b-a).lerp(c-b,t).normalized()
+		var u := arah.cross(Vector3.BACK).normalized(); var w := arah.cross(u)
+		var ring := []
+		for k in 9: ring.append([pos,u*cos(k*TAU/8.0)+w*sin(k*TAU/8.0)])
+		cincin.append(ring)
+	for i in 20:
+		for k in 8:
+			for e: Array in [cincin[i][k],cincin[i+1][k],cincin[i+1][k+1],cincin[i][k],cincin[i+1][k+1],cincin[i][k+1]]:
+				st.set_normal(e[1]); st.add_vertex(e[0]+e[1]*jari)
+	var m := StandardMaterial3D.new(); m.albedo_color = Color(warna); m.roughness = 0.5; m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var o := MeshInstance3D.new(); o.mesh = st.commit(); o.material_override = m
+	o.position = p; o.rotation.y = h; o.visibility_range_end = 35.0
+	add_child(o)
+
+var teras_list: Array = []
+
+func teras(p: Vector3, h: float, front: float, x: float, y: float, z: float, lebar: float, dalam: float, warna: String) -> void:
+	part(teras_list,p,h+(0.0 if front > 0 else PI),Vector3(x,y,z*front),Vector3(dalam,0.45,lebar),warna,false)
+
+func atap_mat() -> StandardMaterial3D:
+	var m := StandardMaterial3D.new(); m.vertex_color_use_as_albedo = true; m.roughness = 0.9; m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	return m
+
+func segi(st: SurfaceTool, v: Array, terang: float) -> void:
+	for k in [0,1,2,0,2,3]:
+		st.set_color(Color(terang,terang,terang)); st.add_vertex(v[k])
+
+# atap satu badan: baris genteng menyatu di permukaannya, plus bubungan dan alas.
+# bubungan 0.5 = pelana, kurang dari itu = limasan
+func atap(bubungan: float) -> ArrayMesh:
+	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES); st.set_smooth_group(-1)
+	var r := func(u: float, naik: float) -> Array:
+		var x := 0.5*(1.0-u); var z := lerpf(0.5,bubungan,u); var y := u-0.5+naik
+		return [Vector3(-x,y,-z),Vector3(x,y,-z),Vector3(x,y,z),Vector3(-x,y,z)]
+	for k in 9:
+		var bawah: Array = r.call(k/9.0,0.045); var atas: Array = r.call((k+1)/9.0,0.0); var dasar: Array = r.call(k/9.0,0.0)
+		for s: int in ([1,3] if bubungan >= 0.5 else [0,1,2,3]):
+			var j := (s+1)%4
+			segi(st,[bawah[s],bawah[j],atas[j],atas[s]],1.0 if k%2 == 0 else 0.9)
+			segi(st,[dasar[s],dasar[j],bawah[j],bawah[s]],0.6)
+	segi(st,r.call(0.0,0.0),0.5)
+	for x: float in [-0.035,0.035]:
+		segi(st,[Vector3(x,0.47,-bubungan),Vector3(0,0.56,-bubungan),Vector3(0,0.56,bubungan),Vector3(x,0.47,bubungan)],0.7)
+	st.generate_normals()
+	return st.commit()
+
+# atap teras: tinggi di dinding, turun ke tiang
+func miring() -> ArrayMesh:
+	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES); st.set_smooth_group(-1)
+	var t := Vector3(0,0.24,0)
+	for k in 6:
+		var u := k/6.0; var v := (k+1)/6.0
+		var a := Vector3(u-0.5,0.5-u,-0.5); var b := Vector3(v-0.5,0.5-v,-0.5); var w := Vector3(0,0,1)
+		segi(st,[a,a+w,b+w,b],1.0 if k%2 == 0 else 0.88)
+		segi(st,[a-t,a-t+w,b-t+w,b-t],0.6)
+		for e: Vector3 in [Vector3.ZERO,w]: segi(st,[a+e,b+e,b+e-t,a+e-t],0.75)
+	segi(st,[Vector3(0.5,-0.5,-0.5),Vector3(0.5,-0.5,0.5),Vector3(0.5,-0.74,0.5),Vector3(0.5,-0.74,-0.5)],0.7)
+	st.generate_normals()
+	return st.commit()

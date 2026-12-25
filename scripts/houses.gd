@@ -5,12 +5,7 @@ extends "res://scripts/scenery.gd"
 var hips: Array = []
 
 func hip_mesh() -> ArrayMesh:
-	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES); st.set_smooth_group(-1)
-	var a := Vector3(-0.5,-0.5,-0.5); var b := Vector3(0.5,-0.5,-0.5); var c := Vector3(0.5,-0.5,0.5); var d := Vector3(-0.5,-0.5,0.5)
-	var r := Vector3(0,0.5,-0.22); var s := Vector3(0,0.5,0.22)
-	for v in [a,r,b, b,r,s, b,s,c, c,s,d, d,s,r, d,r,a]: st.add_vertex(v)
-	st.generate_normals()
-	return st.commit()
+	return atap(0.22)
 
 # pondasi turun sampai titik tanah terendah, supaya rumah tidak melayang di lereng
 func plinth(boxes: Array, p: Vector3, h: float, front: float) -> void:
@@ -37,13 +32,22 @@ func house(boxes: Array, roofs: Array, lamps: Array, p: Vector3, h: float, front
 	part(boxes,p,h,Vector3(0,base+high*0.5,cz),Vector3(3.5,high,long),wall)
 	var rise: float = 1.8 if t == 1 else 1.3
 	part(hips if t == 1 or (t == 4 and i%2 == 0) else roofs,p,h,Vector3(0,top+rise*0.5,cz),Vector3(4.6,rise,long+0.8),roof)
+	if not (t == 1 or (t == 4 and i%2 == 0)):
+		part(roofs,p,h,Vector3(0,top+rise*0.5-0.07,cz),Vector3(4.3,rise-0.06,long),wall)
 	if t == 3:  # sayap lebih rendah
-		part(boxes,p,h,Vector3(-front*0.25,1.1,1.7),Vector3(3.0,2.2,1.6),wall)
-		part(hips,p,h,Vector3(-front*0.25,2.6,1.7),Vector3(3.7,0.8,2.2),roof)
+		part(boxes,p,h,Vector3(0,high*0.5,1.7),Vector3(3.5,high,1.6),wall)
+		part(hips,p,h,Vector3(0,top+0.5,1.7),Vector3(4.6,1.0,2.4),roof)
+		for x: float in [-1.75,1.75]:
+			for z: float in [0.9,2.5]: q.call(Vector3(x,high*0.5,z),Vector3(0.1,high,0.1),"6b4a2f")
+			for y: float in [0.06,high-0.06]: q.call(Vector3(x,y,1.7),Vector3(0.08,0.12,1.6),"6b4a2f")
 	if t == 2:  # kolong, tiang, tangga
 		for x in [-1.6,1.6]:
 			for z in [-2.3,0.0,2.3]: q.call(Vector3(x,0.45,z),Vector3(0.2,0.9,0.2),"4a3320")
-		for k in 4: q.call(Vector3(front*(3.3-k*0.28),0.12+k*0.22,0),Vector3(0.32,0.1,1.1),"6b4a2f")
+		for k in 4:  # anak tangga pejal dari tanah sampai lantai teras
+			var t_ := 0.24*(k+1)
+			q.call(Vector3(front*(4.1-k*0.28),t_*0.5,0),Vector3(0.3,t_,1.1),"6b4a2f")
+		for x: float in [-1.7,1.7,front*3.15]: q.call(Vector3(x,base-0.06,0),Vector3(0.14,0.18,5.0),"4a3320")
+		for z: float in [-2.42,2.42]: q.call(Vector3(front*0.72,base-0.06,z),Vector3(5.0,0.18,0.14),"4a3320")
 	# tekstur dinding
 	for x in [-1.76,1.76]:
 		if mat_id == 1 or mat_id == 3:
@@ -68,12 +72,14 @@ func house(boxes: Array, roofs: Array, lamps: Array, p: Vector3, h: float, front
 	if t == 2: porch = 0
 	var wide: float = [5.0,2.6,1.6][porch]
 	var pz: float = 0.0 if porch == 0 else door_z
-	q.call(Vector3(front*2.45,base+2.3,pz),Vector3(1.5 if porch < 2 else 0.8,0.1,wide),roof)
+	teras(p,h,front,2.45,base+2.45,pz,wide,1.5 if porch < 2 else 0.9,roof)
 	if porch < 2:
 		q.call(Vector3(front*2.45,base+0.06,pz),Vector3(1.5,0.14,wide),"8a7a68")
 		for z in [-wide*0.48,wide*0.48]:
 			q.call(Vector3(front*3.1,(base+2.3)*0.5,pz+z),Vector3(0.11,base+2.3,0.11),"6b4a2f")
 	part(lamps,p,h,Vector3(front*2.0,base+2.05,door_z),Vector3(0.18,0.2,0.18),"ffb050")
+	detail_rumah(p,h,front,i,base,top,door_z,cz,long)
+	rangka(p,h,front,base,top,rise,cz,long,layout,not (t == 1 or (t == 4 and i%2 == 0)),roof)
 	# tanda dihuni
 	if i%3 == 1:
 		for z in [-1.9,1.9]:
@@ -92,14 +98,16 @@ func warung(boxes: Array, lamps: Array, p: Vector3, h: float, front: float, i: i
 	var open_z: float = 0.0 if style == 1 else 1.3
 	for x in [-1.65,1.65]:
 		for z in [-open_len*0.5,open_len*0.5]: q.call(Vector3(x,1.35,open_z+z),Vector3(0.14,2.7,0.14),"a88a50")
+	part(boxes,p,h,Vector3(-front*1.65,1.4,0 if style == 1 else open_z),Vector3(0.15,2.8,open_len),"b39558" if style == 1 else "a9bdb0")
+	for x: float in [-1.65,1.65]: q.call(Vector3(x,2.72,open_z),Vector3(0.16,0.16,open_len+0.14),"6b4a2f")
+	for z: float in [-open_len*0.5,open_len*0.5]: q.call(Vector3(0,2.72,open_z+z),Vector3(3.44,0.16,0.16),"6b4a2f")
 	if style == 1:
-		part(boxes,p,h,Vector3(-front*1.65,0.9,0),Vector3(0.15,1.8,5),"b39558")
-		for n in 17: q.call(Vector3(-front*1.56,0.9,-2.4+n*0.3),Vector3(0.03,1.8,0.04),"7a6238")
+		for n in 17: q.call(Vector3(-front*1.56,1.33,-2.4+n*0.3),Vector3(0.03,2.66,0.04),"7a6238")
 		part(hips,p,h,Vector3(0,3.45,0),Vector3(4.8,1.5,6.2),"6f5a3a")
 	else:
 		part(boxes,p,h,Vector3(0,1.4,-1.25),Vector3(3.5,2.8,2.5),"a9bdb0")
-		part(hips,p,h,Vector3(0,3.4,-1.25),Vector3(4.4,1.2,3.3),"8a3f2c")
-		q.call(Vector3(0,2.75,1.3),Vector3(3.9,0.12,2.8),"2f5c8a")
+		part(hips,p,h,Vector3(0,3.45,0),Vector3(4.6,1.4,5.9),"8a3f2c")
+		q.call(Vector3(front*2.22,2.78,0),Vector3(0.1,0.14,5.7),"2f5c8a")  # lisplang warna toko
 		part(lamps,p,h,Vector3(front*1.77,1.4,-1.25),Vector3(0.05,1.0,1.5),"ffd27a")
 	q.call(Vector3(front*1.6,0.65,open_z),Vector3(0.45,0.95,open_len*0.75),"8a6038")  # meja saji
 	for n in int(open_len*2): q.call(Vector3(front*1.6,1.27,open_z-open_len*0.33+n*0.34),Vector3(0.2,0.3,0.2),["d9433a","f0b429","5aa05a"][(n+i)%3])
@@ -107,3 +115,6 @@ func warung(boxes: Array, lamps: Array, p: Vector3, h: float, front: float, i: i
 		q.call(Vector3(front*2.35,0.45,open_z+z),Vector3(0.35,0.08,0.9),"6b4a2f")
 		q.call(Vector3(front*2.35,0.22,open_z+z),Vector3(0.12,0.45,0.6),"4a3320")
 	part(lamps,p,h,Vector3(0,2.45,open_z),Vector3(0.3,0.25,0.3),"ffb050")
+	papan(p,h,Vector3(front*1.85,0.75,open_z),front,1.3,0.55,"NASI GORENG 12rb\nKOPI 4rb\nGORENGAN 1rb","2c3a30","f4f4e8")
+	papan(p,h,Vector3(front*1.78,2.48,open_z),front,open_len*0.7,0.3,"MAMPIR DULU" if style == 1 else "TOKO SEMBAKO")
+	for y: float in [0.3,1.06]: deret_paku(p,h,front*1.84,y,open_z-open_len*0.34,open_z+open_len*0.34,0.3)
