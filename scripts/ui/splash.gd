@@ -1,8 +1,10 @@
 extends CanvasLayer
-# Boot splash ffvsl: fade in, huruf digambar satu per satu, fade out.
+# Dua tahap: layar muat berlogo Jalan Pulang, lalu "ffvsl." digambar huruf per huruf
+# dan memudar ke menu utama.
 
 const BG := Color("1c1410")
 const FG := Color("f4ead6")
+const Ui := preload("res://scripts/ui/ui.gd")
 
 var t := 0.0
 var game  # sumber progres pembuatan dunia
@@ -13,7 +15,9 @@ var bar := Control.new()
 var info := Label.new()
 var strokes: Array = []
 var shade := ColorRect.new()
-var logo := Control.new()
+var logo := Control.new()  # ffvsl.
+var home := Control.new()  # logo Jalan Pulang
+var title := Label.new()
 
 func _ready() -> void:
 	layer = 10
@@ -29,18 +33,24 @@ func _ready() -> void:
 	var l := PackedVector2Array([Vector2(830,270)])
 	l.append_array(arc(860,420,30,180,90))
 	strokes.append(l)
+	strokes.append(PackedVector2Array([Vector2(915,449),Vector2(915,450)]))  # titik
 	add_child(shade); shade.color = BG
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	shade.add_child(logo); logo.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	logo.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	logo.modulate.a = 0.0
 	logo.draw.connect(paint)
+	shade.add_child(home); home.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	home.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	home.draw.connect(paint_home)
 	shade.add_child(bar); bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	bar.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	bar.draw.connect(paint_bar)
+	title.text = "Jalan Pulang"; Ui.title(title,34)
+	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	shade.add_child(title)
 	shade.add_child(info); info.add_theme_color_override("font_color",FG)
-	info.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
-	info.offset_top = -52; info.offset_bottom = -28
+	info.add_theme_font_size_override("font_size",13)
 	info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	near_total = maxi(1,near_left())
 
@@ -50,13 +60,26 @@ func near_left() -> int:  # potongan tanah dekat pemain yang belum jadi
 		if game.chunk_dist(c) < 600.0: n += 1
 	return n
 
+# motor dari ikon aplikasi, di atas tulisan
+func paint_home() -> void:
+	var k := 0.42
+	var o := home.size*0.5+Vector2(-96,-126)*k+Vector2(0,-48)
+	for x in [52.0,140.0]:
+		home.draw_arc(o+Vector2(x,126)*k,30.0*k,0.0,TAU,32,FG,8.0*k,true)
+	for line in [[52,126,82,86,122,86,140,126],[118,66,140,66],[122,86,112,66]]:
+		var pts := PackedVector2Array()
+		for i in range(0,line.size(),2): pts.append(o+Vector2(line[i],line[i+1])*k)
+		home.draw_polyline(pts,FG,8.0*k,true)
+	var mid := home.size*0.5+Vector2(0,28)
+	home.draw_line(mid-Vector2(28,0),mid+Vector2(28,0),Color(Ui.GOLD,0.7),2.0,true)
+
 func paint_bar() -> void:
-	var w := bar.size.x*0.34
-	var a := Vector2((bar.size.x-w)*0.5,bar.size.y-64.0)
+	var w := minf(bar.size.x*0.24,220.0)
+	var a := Vector2((bar.size.x-w)*0.5,bar.size.y*0.5+52.0)
 	for part in [[1.0,Color(FG,0.18)],[shown,FG]]:
 		var b := a+Vector2(maxf(0.1,w*part[0]),0)
-		bar.draw_line(a,b,part[1],8.0,true)
-		bar.draw_circle(a,4.0,part[1]); bar.draw_circle(b,4.0,part[1])
+		bar.draw_line(a,b,part[1],5.0,true)
+		bar.draw_circle(a,2.5,part[1]); bar.draw_circle(b,2.5,part[1])
 
 func arc(cx: float, cy: float, r: float, from: float, to: float) -> PackedVector2Array:
 	var out := PackedVector2Array()
@@ -67,9 +90,9 @@ func arc(cx: float, cy: float, r: float, from: float, to: float) -> PackedVector
 
 func paint() -> void:
 	var k := logo.size.y/720.0
-	var origin := logo.size*0.5-Vector2(622,361)*k
+	var origin := logo.size*0.5-Vector2(645,361)*k
 	for i in strokes.size():
-		var part := clampf((t-0.15-i*0.15)/0.55,0.0,1.0)
+		var part := clampf((t-out_at-0.55-i*0.15)/0.55,0.0,1.0) if out_at >= 0 else 0.0
 		if part <= 0.0: continue
 		var pts: PackedVector2Array = strokes[i]
 		var total := 0.0
@@ -95,10 +118,15 @@ func _process(delta: float) -> void:
 	shown = maxf(shown,(ground+veg)*0.5)
 	info.text = "%s %d%%" % ["Membentuk tanah..." if ground < 1.0 else "Menanam pohon..." if veg < 1.0 else "Siap", int(shown*100)]
 	# selesai kalau dunia sudah jadi; batas 40 detik supaya tidak pernah macet di sini
-	if out_at < 0 and game.loaded and t >= 2.6 and ((left == 0 and veg >= 1.0) or t > 40.0): out_at = t
+	if out_at < 0 and game.loaded and t >= 1.2 and ((left == 0 and veg >= 1.0) or t > 40.0): out_at = t
 	var gone := 0.0 if out_at < 0 else t-out_at
-	logo.modulate.a = minf(clampf(t/0.6,0.0,1.0),clampf(1.0-gone/0.5,0.0,1.0))
-	bar.modulate.a = logo.modulate.a; info.modulate.a = logo.modulate.a
-	shade.modulate.a = clampf(1.0-(gone-0.4)/0.6,0.0,1.0)
-	logo.queue_redraw(); bar.queue_redraw()
-	if gone >= 1.0: queue_free()
+	# tahap 1: layar muat memudar
+	var load_a := minf(clampf(t/0.5,0.0,1.0),clampf(1.0-gone/0.45,0.0,1.0))
+	for c: CanvasItem in [home,title,bar,info]: c.modulate.a = load_a
+	title.position = Vector2(0,shade.size.y*0.5-25.0); title.size.x = shade.size.x
+	info.position = Vector2(0,shade.size.y*0.5+62.0); info.size.x = shade.size.x
+	# tahap 2: ffvsl. masuk, ditahan, keluar, lalu tirai membuka ke menu
+	logo.modulate.a = clampf((gone-0.45)/0.3,0.0,1.0)*clampf(1.0-(gone-3.0)/0.5,0.0,1.0)
+	shade.modulate.a = clampf(1.0-(gone-3.5)/0.6,0.0,1.0)
+	home.queue_redraw(); logo.queue_redraw(); bar.queue_redraw()
+	if gone >= 4.1: queue_free()
