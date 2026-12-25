@@ -90,6 +90,9 @@ func build_roadside() -> void:
 				part(boxes,p,h,Vector3(0,0.9,z),Vector3(0.6,1.5,0.9),"c84632")
 	build_story(boxes,lamps)
 	build_villages(boxes,lamps)
+	build_lakeside(boxes)
+	build_coast(boxes)
+	build_clouds()
 	build_bridge(boxes)
 	build_wires(tops)
 	var plain := StandardMaterial3D.new(); plain.vertex_color_use_as_albedo = true; plain.roughness = 0.95
@@ -137,6 +140,95 @@ func build_story(boxes: Array, lamps: Array) -> void:
 	var plain := StandardMaterial3D.new(); plain.vertex_color_use_as_albedo = true; plain.vertex_color_is_srgb = true; plain.roughness = 1.0
 	var low := SphereMesh.new(); low.radius = 0.7; low.height = 1.4; low.radial_segments = 6; low.rings = 2
 	batch(low,plain,rocks,"clutter"); batch(low,plain,bushes,"clutter")
+
+func build_lakeside(boxes: Array) -> void:
+	# pagar pengaman di sisi danau
+	for i in 300:
+		var t := i*TAU/300.0
+		var p := lake_point(t,LAKE_ROAD-3.2); var q := lake_point(t+TAU/300.0,LAKE_ROAD-3.2)
+		if Geometry2D.get_closest_point_to_segment(p,LINK_A,LINK_B).distance_to(p) < 9.0: continue
+		var h := atan2(q.x-p.x,q.y-p.y)
+		var base := Vector3(p.x,1.2,p.y)
+		part(boxes,base,h,Vector3(0,0.4,0),Vector3(0.14,0.8,0.14),"8f9498")
+		var mid := (p+q)*0.5
+		part(boxes,Vector3(mid.x,1.2,mid.y),h,Vector3(0,0.68,0),Vector3(0.07,0.24,p.distance_to(q)),"c4c9cc")
+	# cermin tikungan
+	for t in [0.5,2.0,3.6,5.2]:
+		var p := lake_point(t,LAKE_ROAD-3.6)
+		var at := Vector3(p.x,1.2,p.y)
+		part(boxes,at,-t,Vector3(0,1.6,0),Vector3(0.09,3.2,0.09),"777c80")
+		var disc := inst(cylinder(0.55,0.55,0.08,16),mat(Color("dfe8ee")))
+		disc.position = at+Vector3.UP*3.3; disc.rotation = Vector3(PI/2,-t,0); disc.visibility_range_end = 200.0
+	# beringin besar dengan akar gantung, menaungi jalan
+	var trunk := mat(Color("4a3a2c")); var leaf := mat(Color("2f5c34")); var leaf2 := mat(Color("46763a"))
+	var n := 0
+	for t in [0.25,1.2,2.6,4.2,5.6]:
+		var p := lake_point(t,LAKE_ROAD+4.0)
+		if Geometry2D.get_closest_point_to_segment(p,LINK_A,LINK_B).distance_to(p) < 10.0: continue
+		var inward := (LAKE-p).normalized()
+		var at := Vector3(p.x,1.0,p.y); var over := Vector3(inward.x,0,inward.y)
+		var stem := inst(cylinder(0.7,1.3,8.0,9),trunk)
+		stem.position = at+Vector3.UP*4.0; stem.visibility_range_end = 450.0
+		for k in 11:
+			n += 1
+			var c := at+over*(hash2(n,1)*9.0)+Vector3((hash2(n,2)-0.5)*9.0,7.5+hash2(n,3)*4.0,(hash2(n,4)-0.5)*9.0)
+			var crown := inst(ball(2.4+hash2(n,5),3.4),leaf if k%2 == 0 else leaf2)
+			crown.position = c; crown.visibility_range_end = 450.0
+			if k%2 == 0: part(boxes,c,0.0,Vector3(0,-3.0,0),Vector3(0.06,3.6,0.06),"6b5a40")
+	sign_at(Vector3(LINK_A.x+12.0,4.5,LINK_A.y+6.0),"Danau Ranau")
+
+func build_coast(boxes: Array) -> void:
+	var rock := mat(Color("8d8778")); var green := mat(Color("3f6b32"))
+	var palm := tree_palm()
+	for i in 150:
+		var a := SEA_A-0.34+i*0.68/150.0
+		var h := -a
+		# tembok batu dan patok belang di sisi laut
+		var wall := road_point(a,r2(a)+7.2-rr(a))
+		part(boxes,wall,h,Vector3(0,0.35,0),Vector3(0.6,0.7,r2(a)*0.68/150.0+0.3),"9a9384")
+		if i%3 == 0:
+			var post := road_point(a,r2(a)+6.3-rr(a))
+			part(boxes,post,h,Vector3(0,0.45,0),Vector3(0.28,0.9,0.28),"f2c029")
+			part(boxes,post,h,Vector3(0,0.55,0),Vector3(0.3,0.18,0.3),"c8382e")
+			part(boxes,post,h,Vector3(0,0.96,0),Vector3(0.3,0.14,0.3),"f4f4ee")
+		# tebing batu di sisi darat
+		if i%2 == 0 and absf(wrapf(a-SEA_A,-PI,PI))*r2(a) > 16.0:
+			var high := 7.0+hash2(i,21)*9.0
+			var cliff := road_point(a,r2(a)-11.5-rr(a))
+			var block := inst(ball(3.6,high*2.0),rock)
+			block.position = cliff; block.visibility_range_end = 500.0
+			var bush := inst(ball(2.6,3.4),green)
+			bush.position = cliff+Vector3.UP*high; bush.visibility_range_end = 400.0
+		if i%7 == 0:
+			var shore := road_point(a,r2(a)+52.0+hash2(i,22)*16.0-rr(a))
+			var tree := inst(palm,null)
+			tree.position = shore; tree.rotation.y = hash2(i,23)*TAU; tree.visibility_range_end = 600.0
+	sign_at(road_point(SEA_A-0.33,r2(SEA_A-0.33)-7.0-rr(SEA_A-0.33))+Vector3.UP*3.0,"Pantai Senja")
+	build_sea()
+
+func build_sea() -> void:
+	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_normal(Vector3.UP)
+	var rings := [50.0,75.0,95.0,120.0,180.0,320.0,700.0,1700.0]  # meter dari jalan
+	for i in 60:
+		for j in rings.size()-1:
+			for corner in [[0,0],[1,0],[0,1],[1,0],[1,1],[0,1]]:
+				var a: float = SEA_A-0.52+(i+corner[0])*1.04/60.0
+				var out: float = rings[j+corner[1]]
+				st.set_uv(Vector2(out,a*920.0))
+				st.add_vertex(Vector3(cos(a)*(r2(a)+out),SEA_Y,sin(a)*(r2(a)+out)))
+	var sh := Shader.new()
+	sh.code = "shader_type spatial; render_mode cull_disabled; void fragment(){ float d = UV.x; vec3 c = mix(vec3(0.12,0.62,0.6),vec3(0.015,0.17,0.36),smoothstep(75.0,300.0,d)); float wave = sin(d*0.16+TIME*1.6+sin(UV.y*0.05)*2.0+sin(UV.y*0.13)); float foam = smoothstep(0.93,1.0,wave)*(1.0-smoothstep(100.0,210.0,d)); ALBEDO = mix(c,vec3(0.95),foam); ROUGHNESS = 0.2; METALLIC = 0.15; }"
+	var m := ShaderMaterial.new(); m.shader = sh
+	inst(st.commit(),m)
+
+func build_clouds() -> void:
+	var noise_src := FastNoiseLite.new(); noise_src.frequency = 0.012; noise_src.fractal_octaves = 4
+	var ramp := Gradient.new()
+	ramp.offsets = PackedFloat32Array([0.45,0.75]); ramp.colors = PackedColorArray([Color(1,1,1,0),Color(1,1,1,0.75)])
+	var tex := NoiseTexture2D.new()
+	tex.width = 512; tex.height = 256; tex.seamless = true; tex.noise = noise_src; tex.color_ramp = ramp
+	sky.sky_cover = tex
 
 func build_villages(boxes: Array, lamps: Array) -> void:
 	var people := []
@@ -296,7 +388,7 @@ func scenery_start() -> void:
 	var fm := BoxMesh.new(); fm.size = Vector3.ONE*0.05
 	var glow_m := StandardMaterial3D.new(); glow_m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED; glow_m.albedo_color = Color("e8ff7a")
 	fm.material = glow_m; fireflies.mesh = fm; fireflies.emitting = false; add_child(fireflies)
-	var d := (Vector2(602,0)-LAKE).normalized(); var c := LAKE+d*108
+	var d := (Vector2(602,0)-LAKE).normalized(); var c := LAKE+d*150
 	fireflies.position = Vector3(c.x,hgt(c.x,c.y)+1.3,c.y)
 	scenery(0)
 

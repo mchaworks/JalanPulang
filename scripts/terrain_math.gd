@@ -25,7 +25,7 @@ func r2(a: float) -> float: return 920.0+40.0*sin(4*a+1.0)
 
 func lake_d(p: Vector2) -> float:  # danau memanjang
 	var q := p-LAKE
-	return Vector2(q.x/1.5,q.y/3.0).length()
+	return Vector2(q.x/2.2,q.y/3.6).length()
 
 func on_spoke(a: float, r: float, w: float) -> bool:
 	for s in SPOKES:
@@ -96,6 +96,7 @@ func reserved(x: float, z: float, margin: float) -> bool:  # area tanpa pohon/ru
 	return false
 
 func solid(p: Vector2) -> bool:
+	if at_sea(p.x,p.y,92.0): return true
 	var edge := absf(p.length()-rr(p.angle()))
 	if river_dist(p.x,p.y) < 22 and edge > 5.2 and edge < 8: return true  # pagar jembatan
 	for s in near_sites(p.x,p.y):
@@ -109,23 +110,55 @@ func solid(p: Vector2) -> bool:
 			if absf(l.x) < 0.6 and absf(absf(l.y)-2.0) < 0.7: return true
 	return false
 
-func road_dist(x: float, z: float) -> float:
-	var r := Vector2(x,z).length(); var a := atan2(z,x)
+const SEA_A := 5.15  # arah pantai
+const SEA_Y := -14.0
+const LAKE_ROAD := 82.0
+const LINK_A := Vector2(10.4,90.0)  # jalan lurus dari tepi danau ke jalan utama
+const LINK_B := Vector2(600,0)
+
+func lake_point(t: float, d: float) -> Vector2:
+	return LAKE+Vector2(cos(t)*d*2.2,sin(t)*d*3.6)
+
+func coast(x: float, z: float) -> float:
+	return 1.0-smoothstep(0.35,0.5,absf(wrapf(atan2(z,x)-SEA_A,-PI,PI)))
+
+func at_sea(x: float, z: float, margin: float) -> bool:
+	return coast(x,z) > 0.3 and Vector2(x,z).length() > r2(atan2(z,x))+margin
+
+func road_info(x: float, z: float) -> Vector2:  # x = jarak ke jalan terdekat, y = tinggi jalan itu
+	var p := Vector2(x,z); var r := p.length(); var a := atan2(z,x)
 	var inner := rr(a); var outer := r2(a)
 	var d := minf(absf(r-inner),absf(r-outer))
 	if r > inner and r < outer:
 		for s in SPOKES: d = minf(d,absf(wrapf(a-s,-PI,PI))*r)
-	return d
+	var h := ry(a)
+	var dl := absf(lake_d(p)-LAKE_ROAD)*2.4
+	if dl < d: d = dl; h = 1.2
+	var c := Geometry2D.get_closest_point_to_segment(p,LINK_A,LINK_B)
+	var ds := p.distance_to(c)
+	if ds < d:
+		d = ds; h = lerpf(1.2,ry(0.0),clampf((c.x-LINK_A.x)/(LINK_B.x-LINK_A.x),0.0,1.0))
+	return Vector2(d,h)
+
+func road_dist(x: float, z: float) -> float: return road_info(x,z).x
 
 func forest(x: float, z: float) -> bool: return (x < -40 and z < 0) or noise(x/90+7,z/90) > 0.72
 
 func hgt(x: float, z: float) -> float:
 	var r := Vector2(x,z).length(); var a := atan2(z,x)
 	var h := noise(x/130,z/130)*30+noise(x/23,z/23)*3-4+pow(noise(x/260+3,z/260),2.0)*60+smoothstep(1040.0,1330.0,r)*(90+noise(x/110,z/110)*240)
-	h = lerpf(ry(a),h,smoothstep(14.0,55.0,road_dist(x,z)))
+	var road := road_info(x,z)
+	h = lerpf(road.y,h,smoothstep(14.0,55.0,road.x))
 	var bank := maxf(smoothstep(10.0,22.0,river_dist(x,z)),smoothstep(60.0,95.0,absf(r-rr(a))))
 	h = lerpf(ry(a)-5.0,h,bank)
-	return lerpf(-4.0,h,smoothstep(38.0,70.0,lake_d(Vector2(x,z))))
+	h = lerpf(-4.0,h,smoothstep(38.0,70.0,lake_d(Vector2(x,z))))
+	var sea := coast(x,z)
+	if sea > 0.0:  # tebing turun ke pantai, lalu dasar laut
+		var edge := r-r2(a)
+		h = lerpf(h,SEA_Y+1.3,smoothstep(10.0,48.0,edge)*sea)
+		h = lerpf(h,SEA_Y-6.0,smoothstep(85.0,120.0,edge)*sea)
+	return h
 
 func ground(x: float, z: float) -> float:
-	return ry(atan2(z,x))+0.14 if road_dist(x,z) < 6 else hgt(x,z)
+	var road := road_info(x,z)
+	return road.y+0.14 if road.x < 6 else hgt(x,z)

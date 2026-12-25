@@ -87,7 +87,7 @@ func glow(color: String) -> StandardMaterial3D:
 
 func build_places() -> void:
 	var dir := (Vector2(602,0)-LAKE).normalized()
-	var c := LAKE+dir*105
+	var c := LAKE+dir*150
 	camp = Vector3(c.x,hgt(c.x,c.y),c.y)
 	var tent := PrismMesh.new(); tent.size = Vector3(2.6,1.6,2.8)
 	inst(tent,mat(Color("c1663d"))).position = camp+Vector3(3,0.8,1)
