@@ -156,7 +156,8 @@ func road_info(x: float, z: float) -> Vector2:  # x = jarak ke jalan terdekat, y
 
 func road_dist(x: float, z: float) -> float: return road_info(x,z).x
 
-func forest(x: float, z: float) -> bool: var p := Vector2(x,z)
+func forest(x: float, z: float) -> bool:
+	var p := Vector2(x,z)
 	if p.distance_to(ZONES[3][1]) < 140.0: return false
 	return (x < -40 and z < 0) or p.distance_to(ZONES[2][1]) < 130.0 or noise(x/90+7,z/90) > 0.72
 
