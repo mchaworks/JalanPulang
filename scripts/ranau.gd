@@ -220,7 +220,7 @@ func build_facilities() -> void:
 		round_blocks.append([Vector2(1.6,z),0.7])
 	# papan informasi beratap
 	part(w,Vector3(1,PAD_Y,84),0.0,Vector3(0,2.1,0),Vector3(0.7,0.14,2.6),"8a3f2c")
-	sign_at(Vector3(0.6,PAD_Y+1.6,84),"DANAU RANAU\nGunung Seminung\ndi seberang danau")
+	papan(Vector3(1,PAD_Y,84),0.0,Vector3(-0.1,1.3,0),-1.0,1.9,0.95,"DANAU RANAU\nGunung Seminung\ndi seberang danau")
 	# bingkai foto menghadap Seminung
 	for z in [-1.5,1.5]: put.call(-37,80,Vector3(0,1.2,z),Vector3(0.2,2.4,0.2),"72503a")
 	put.call(-37,80,Vector3(0,2.45,0),Vector3(0.22,0.22,3.3),"72503a")
@@ -233,3 +233,77 @@ func build_facilities() -> void:
 		for z in [-0.62,0.62]: part(w,at,0.0,Vector3(0,0.34,z),Vector3(3.6,0.16,0.1),["c8382e","4f6fa8"][i])
 	var plain := StandardMaterial3D.new(); plain.vertex_color_use_as_albedo = true; plain.vertex_color_is_srgb = true; plain.roughness = 0.9
 	batch(bulat(),bulat_mat(true),w,"detail"); batch(BoxMesh.new(),lamp_mat,glow,"detail")
+	detail_perabot()
+
+# rincian perabot: semua tanpa tabrakan, digambar dari dekat saja
+func detail_perabot() -> void:
+	var d := []
+	var q := func(x: float, z: float, o: Vector3, u: Vector3, c: String): part(d,Vector3(x,PAD_Y,z),0.0,o,u,c,false)
+	var kayu_tua := "4a3320"; var besi := "2e2e30"
+	for z: float in [103.0,108.0]:  # meja kopi
+		for n in [-2,-1,1,2]: q.call(-17,z,Vector3(n*0.24-signf(n)*0.12,0.794,0),Vector3(0.012,0.008,1.28),"6b5030")  # sambungan papan
+		for k: float in [-0.56,0.56]:
+			q.call(-17,z,Vector3(k,0.67,0),Vector3(0.06,0.09,1.18),kayu_tua)
+			q.call(-17,z,Vector3(0,0.67,k),Vector3(1.18,0.09,0.06),kayu_tua)
+			for j: float in [-0.56,0.56]: q.call(-17,z,Vector3(k,0.797,j),Vector3(0.035,0.012,0.035),besi)  # paku
+		q.call(-17,z,Vector3(0,0.04,0),Vector3(0.7,0.08,0.1),kayu_tua); q.call(-17,z,Vector3(0,0.04,0),Vector3(0.1,0.08,0.7),kayu_tua)
+		for x: float in [-0.3,0.3]:
+			q.call(-17+x,z,Vector3(0,0.797,0),Vector3(0.22,0.012,0.22),"d8d2c0")  # tatakan
+			q.call(-17+x,z,Vector3(0.09,0.86,0),Vector3(0.05,0.08,0.03),"f4f4ee")  # kuping gelas
+			q.call(-17+x,z,Vector3(0,0.938,0),Vector3(0.1,0.006,0.1),"3b2416")  # kopi
+		for dz: float in [-1.0,1.0]:
+			for dx: float in [-0.19,0.19]: q.call(-17,z,Vector3(dx,0.75,dz*1.22),Vector3(0.05,0.62,0.09),"276274")
+			q.call(-17,z,Vector3(0,1.05,dz*1.22),Vector3(0.52,0.06,0.09),"276274")
+			q.call(-17,z,Vector3(0,0.18,dz),Vector3(0.38,0.04,0.04),"276274")
+	for x: float in [-2.0,2.0]:  # gazebo: umpak dan siku penyangga
+		for z: float in [-2.0,2.0]:
+			q.call(-30,62,Vector3(x,0.27,z),Vector3(0.38,0.16,0.38),"8a857c")
+			for n in 5:
+				q.call(-30,62,Vector3(x-signf(x)*(0.12+n*0.11),2.2+n*0.11,z),Vector3(0.13,0.13,0.09),"5b3b25")
+				q.call(-30,62,Vector3(x,2.2+n*0.11,z-signf(z)*(0.12+n*0.11)),Vector3(0.09,0.13,0.13),"5b3b25")
+	for k: float in [-2.0,2.0]:
+		q.call(-30,62,Vector3(k,2.7,0),Vector3(0.18,0.18,4.2),"5b3b25")
+		q.call(-30,62,Vector3(0,2.7,k),Vector3(4.2,0.18,0.18),"5b3b25")
+		for y: float in [0.55,0.95]: q.call(-30,62,Vector3(0,y,k),Vector3(4.0,0.08,0.07),"72503a")
+		for n in 9: q.call(-30,62,Vector3(-1.6+n*0.4,0.58,k),Vector3(0.06,0.76,0.05),"83603f")
+	for n in 11: q.call(-30,62,Vector3(-2.0+n*0.4,0.204,0),Vector3(0.015,0.008,4.55),"5b4028")
+	q.call(-30,62,Vector3(0,3.22,0),Vector3(0.05,1.2,0.05),besi)  # gantungan lentera
+	q.call(-30,62,Vector3(0,2.69,0),Vector3(0.42,0.07,0.42),besi)
+	q.call(-30,62,Vector3(0,4.02,0),Vector3(0.16,0.3,0.16),"5b3b25")  # puncak atap
+	for z: float in [96.0,101.0,116.0]:  # bangku
+		for x: float in [-0.085,0.085]: q.call(-28,z,Vector3(x,0.497,0),Vector3(0.014,0.008,1.98),"5b4028")
+		for dz: float in [-0.85,0.85]:
+			q.call(-28,z,Vector3(0.27,0.68,dz),Vector3(0.07,0.5,0.08),kayu_tua)
+			q.call(-28,z,Vector3(0.02,0.68,dz*1.15),Vector3(0.52,0.06,0.09),"72503a")
+			q.call(-28,z,Vector3(-0.19,0.57,dz*1.15),Vector3(0.07,0.2,0.07),kayu_tua)
+			for y: float in [0.76,0.96]: q.call(-28,z,Vector3(0.23,y,dz),Vector3(0.015,0.04,0.04),besi)
+	for x: float in [-38.0,-24.0,-10.0,2.0]:  # tiang lampu dermaga
+		for e: Array in [[0.08,0.36,0.16],[0.5,0.2,0.08],[2.52,0.36,0.07],[2.9,0.42,0.08],[2.99,0.14,0.1]]:
+			q.call(x,87.6,Vector3(0,e[0],0),Vector3(e[1],e[2],e[1]),"2a2825")
+		for i: float in [-0.16,0.16]:
+			for j: float in [-0.16,0.16]: q.call(x,87.6,Vector3(i,2.7,j),Vector3(0.035,0.34,0.035),"2a2825")
+	for p: Vector2 in [Vector2(-7.5,84),Vector2(-14,117),Vector2(-27,66)]:  # tempat sampah
+		q.call(p.x,p.y,Vector3(0,0.85,0),Vector3(0.58,0.1,0.58),"27422c")
+		q.call(p.x,p.y,Vector3(0,0.93,0),Vector3(0.2,0.06,0.08),besi)
+		for y: float in [0.12,0.66]: q.call(p.x,p.y,Vector3(0,y,0),Vector3(0.53,0.05,0.53),besi)
+		for s_: float in [-1.0,1.0]: q.call(p.x,p.y,Vector3(s_*0.255,0.45,0),Vector3(0.01,0.2,0.26),"e8e2d0")
+	# papan informasi: tiang sampai menyentuh atapnya, bingkai, paku
+	for z: float in [-1.0,1.0]:
+		q.call(1,84,Vector3(0,1.9,z),Vector3(0.12,0.3,0.12),"72503a")
+		q.call(1,84,Vector3(0,0.06,z),Vector3(0.3,0.12,0.3),"8a857c")
+	for y: float in [0.72,1.88]: q.call(1,84,Vector3(0,y,0),Vector3(0.2,0.08,2.2),"5b3b25")
+	for y: float in [0.82,1.78]:
+		for z: float in [-0.9,0.9]: q.call(1,84,Vector3(-0.085,y,z),Vector3(0.02,0.05,0.05),besi)
+	q.call(1,84,Vector3(0,2.2,0),Vector3(0.12,0.09,2.7),"5b3b25")
+	# bingkai foto: bingkai dalam, siku, pelat baut, papan lantai
+	for y: float in [0.55,2.2]: q.call(-37,80,Vector3(0,y,0),Vector3(0.1,0.1,2.8),"c9a15a")
+	for z: float in [-1.35,1.35]: q.call(-37,80,Vector3(0,1.375,z),Vector3(0.1,1.75,0.1),"c9a15a")
+	for z: float in [-1.5,1.5]:
+		q.call(-37,80,Vector3(0,0.2,z),Vector3(0.4,0.18,0.4),"8a857c")
+		for y: float in [0.55,2.2,2.45]:
+			q.call(-37,80,Vector3(0,y,z),Vector3(0.23,0.14,0.23),besi)
+		for n in 4: q.call(-37,80,Vector3(0,1.98+n*0.1,z-signf(z)*(0.45-n*0.1)),Vector3(0.09,0.12,0.12),"5b3b25")
+	for n in 8: q.call(-37,80,Vector3(-1.31+n*0.375,0.115,0),Vector3(0.014,0.008,3.55),"5b4028")
+	q.call(-37,80,Vector3(0.14,2.72,0),Vector3(0.05,0.32,1.8),"e8dcc0")
+	papan(Vector3(-37,PAD_Y,80),0.0,Vector3(0.14,2.72,0),1.0,1.8,0.32,"DANAU RANAU")
+	batch(bulat(),bulat_mat(true),d,"",0,70.0)
