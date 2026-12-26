@@ -465,7 +465,7 @@ func fountain(at: Vector3) -> void:
 	shape.append([cylinder(4.0,4.0,1.6,12),Vector3.DOWN*0.79,"b8b0a0"])  # pondasi di lereng
 	var base := inst(call("compose",shape),null); base.position = at; base.visibility_range_end = 250.0
 	add_box(Vector2(at.x,at.z),0.0,Vector2(3.6,3.6),1.0)
-	var rinci := inst(solid_mesh(rincian_air_mancur()),kendaraan_mat()); rinci.position = at; rinci.visibility_range_end = 120.0
+	var rinci := inst(compose(rincian_air_mancur()),null); rinci.position = at; rinci.visibility_range_end = 120.0
 	var jet := CPUParticles3D.new()
 	var drop := BoxMesh.new(); drop.size = Vector3.ONE*0.12; drop.material = mat(Color("d8f2ff"))
 	jet.mesh = drop; jet.amount = 60; jet.lifetime = 1.1
@@ -476,22 +476,30 @@ func fountain(at: Vector3) -> void:
 
 var jets: Array = []
 
+# bagian untuk compose(): [mesh, posisi, warna, basis]
+func _kotak(a: Array, size: Vector3, at: Vector3, c: String, basis := Basis()) -> void:
+	var m := BoxMesh.new(); m.size = size
+	a.append([m,at,c,basis])
+
+func _tabung(a: Array, r: float, h: float, at: Vector3, c: String, basis := Basis(), seg := 8) -> void:
+	a.append([cylinder(r,r,h,seg),at,c,basis])
+
 func rincian_air_mancur() -> Array:
 	var a := []
 	for n in 28:  # batu bibir kolam, sela sebagai nat
 		var b := Basis(Vector3.UP,n*TAU/28.0)
-		Kendaraan.k(a,Vector3(0.82,0.24,0.5),b*Vector3(0,0.82,3.82),"cfc8b6" if n%2 == 0 else "bfb7a4",b)
-		Kendaraan.k(a,Vector3(0.6,0.28,0.06),b*Vector3(0,0.35,4.02),"a49d8c",b)  # panel relief
-		Kendaraan.k(a,Vector3(0.09,0.09,0.04),b*Vector3(0,0.35,4.06),"d8d2c0",b*Basis(Vector3.BACK,PI/4))
+		_kotak(a,Vector3(0.82,0.24,0.5),b*Vector3(0,0.82,3.82),"cfc8b6" if n%2 == 0 else "bfb7a4",b)
+		_kotak(a,Vector3(0.6,0.28,0.06),b*Vector3(0,0.35,4.02),"a49d8c",b)  # panel relief
+		_kotak(a,Vector3(0.09,0.09,0.04),b*Vector3(0,0.35,4.06),"d8d2c0",b*Basis(Vector3.BACK,PI/4))
 	for d: Array in [[0.82,0.16,0.86],[0.62,0.14,1.82],[1.56,0.1,2.48]]:  # gelang pilar dan bibir mangkuk
-		Kendaraan.s(a,d[0],d[1],Vector3(0,d[2],0),"cfc8b6",Basis(),16)
-	Kendaraan.s(a,1.34,0.06,Vector3(0,2.52,0),"4fa8c8",Basis(),16)
-	Kendaraan.s(a,0.2,0.3,Vector3(0,2.6,0),"a49d8c",Basis(),10)
-	Kendaraan.s(a,0.09,0.14,Vector3(0,2.8,0),"b08d4a",Basis(),8)
+		_tabung(a,d[0],d[1],Vector3(0,d[2],0),"cfc8b6",Basis(),16)
+	_tabung(a,1.34,0.06,Vector3(0,2.52,0),"4fa8c8",Basis(),16)
+	_tabung(a,0.2,0.3,Vector3(0,2.6,0),"a49d8c",Basis(),10)
+	_tabung(a,0.09,0.14,Vector3(0,2.8,0),"b08d4a",Basis(),8)
 	for n in 8:
 		var b := Basis(Vector3.UP,n*TAU/8.0)
-		Kendaraan.k(a,Vector3(0.12,0.1,0.22),b*Vector3(0,2.45,1.58),"b08d4a",b)  # pancuran
-		Kendaraan.k(a,Vector3(0.1,1.5,0.1),b*Vector3(0,1.3,0.52),"cfc8b6",b)  # alur pilar
+		_kotak(a,Vector3(0.12,0.1,0.22),b*Vector3(0,2.45,1.58),"b08d4a",b)  # pancuran
+		_kotak(a,Vector3(0.1,1.5,0.1),b*Vector3(0,1.3,0.52),"cfc8b6",b)  # alur pilar
 	return a
 
 # tiang listrik: palang, penyangga miring, isolator, baut, nomor, dan trafo tiap beberapa tiang
