@@ -24,6 +24,7 @@ static func build(g: Node) -> void:
 			if not cells.has(key):
 				var fresh := SurfaceTool.new(); fresh.begin(Mesh.PRIMITIVE_TRIANGLES); cells[key] = fresh
 			var st: SurfaceTool = cells[key]
+			g.add_box(q,0.0,Vector2(0.15,0.15),1.0)  # tiang tidak bisa ditembus; <1.6 supaya kamera tidak tersentak
 			var top := Vector3(q.x,y+6.0,q.y)
 			var along := Vector3(path[i+1].x-path[i].x,0,path[i+1].y-path[i].y).normalized()
 			var side := along.cross(Vector3.UP)

@@ -41,7 +41,8 @@ func _process(dt: float) -> void:
 	if game.forest(p.x,p.y): woods = maxf(woods,0.7)
 	var lake: float = 1.0-smoothstep(75.0,120.0,game.lake_d(p))
 	var sea: float = game.coast(p.x,p.y)*smoothstep(-90.0,20.0,p.length()-game.r2(p.angle()))
-	var town := 0.0
+	var town: float = near(p,game.Sumbar.NAGARI,40.0,120.0)
+	if game.Sumbar.in_lake(p,1.6): lake = maxf(lake,0.8)  # Danau Ateh dan Bawah
 	for v in game.VILLAGES:
 		town = maxf(town,near(p,Vector2(cos(v[0]),sin(v[0]))*game.r2(v[0]),40.0,120.0))
 	var speed: float = 0.0 if game.foot else game.vel.length()

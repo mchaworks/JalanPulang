@@ -100,6 +100,8 @@ func drive(dt: float) -> void:
 func blocked_at(n: Vector2, from: Vector2) -> bool:
 	if absf(n.x-105.0) < 9.5 and absf(n.y-1899.0) < 9.0: return true  # motor berhenti di luar masjid
 	if (n.length() > 1150 and not (n.y > 0.0 and n.y < 2242.0 and absf(n.x) < 430.0)) or (solid(n) and not solid(from)): return true
+	var maju := (n-from).normalized()*1.5  # tebing: naik > 1,8 m dalam 1,5 m
+	if road_dist(n.x,n.y) > 8.0 and ground(from.x+maju.x,from.y+maju.y)-ground(from.x,from.y) > 1.8: return true
 	var depth := depth_at(n.x,n.y)
 	if depth > 1.1 and depth > depth_at(from.x,from.y): return true
 	var c := Vector2i(floori(n.x/4),floori(n.y/4))
