@@ -22,7 +22,12 @@ static func build(g) -> void:
 	# Panorama Ngarai: rumah gadang, dek pandang, warung payung, parkiran, bangku
 	var dz: float = S.river_z(18.0)-70.0
 	var deck := Vector3(18.0,g.hgt(18.0,dz-4.5),dz)  # menjorok di bibir ngarai
-	for sx in [-7.5,0.0,7.5]: add.call(box,deck,0.0,Vector3(sx,-6.0,4.0),Vector3(0.4,12.0,0.4),"5a4330")
+	for sx in [-8.0,-4.0,0.0,4.0,8.0]:  # lantai di atas tanah tertinggi, tidak tertimbun
+		for sz in [-4.5,0.0,4.5]: deck.y = maxf(deck.y,g.hgt(18.0+sx,dz+sz))
+	for sx in [-7.5,0.0,7.5]:
+		for sz in [-4.0,4.0]:  # tiang sampai menancap di tanah
+			var t: float = deck.y-g.hgt(18.0+sx,dz+sz)+1.0
+			add.call(box,deck,0.0,Vector3(sx,-t*0.5,sz),Vector3(0.4,t,0.4),"5a4330")
 	add.call(box,deck,0.0,Vector3(0,0.15,0),Vector3(16,0.3,9),"a9825a"); rail.call(deck,16.0,4.4)
 	for i in 3:
 		house.call(spot.call(48.0+i*9.0,1571.0+i*7.0,3.4),-0.6,5.0,4.0,["d9c7a0","9fc0b0","d8a890"][i],"9a3b2e")

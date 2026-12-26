@@ -33,12 +33,13 @@ static func road_line() -> PackedVector2Array:
 # jalan tambahan: [garis, tinggi tiap titik]
 static func side_roads() -> Array:
 	var down := PackedVector2Array(); var dh := []  # turun menyusuri tebing ke dasar ngarai
+	var kaki := -150.0  # turunan menyentuh dasar di sini; jalan dasar tidak boleh menumpuk di bawahnya
 	for i in 61:
-		var t := i/60.0; var x := lerpf(170.0,-260.0,t)
-		down.append(Vector2(x,lerpf(1610.0,river_z(x)-22.0,smoothstep(0.0,1.0,t)))); dh.append(lerpf(TOP,13.0,t))
+		var t := i/60.0; var x := lerpf(170.0,kaki,t)
+		down.append(Vector2(x,lerpf(1610.0,river_z(x)-22.0,smoothstep(0.3,1.0,t)))); dh.append(lerpf(TOP,13.0,clampf((t-0.09)/0.91,0.0,1.0)))  # rata dulu di simpang
 	var low := PackedVector2Array(); var lh := []
 	for i in 51:
-		var x := lerpf(-260.0,20.0,i/50.0); low.append(Vector2(x,river_z(x)-22.0)); lh.append(13.0)
+		var x := lerpf(-260.0,kaki,i/50.0); low.append(Vector2(x,river_z(x)-22.0)); lh.append(13.0)
 	var out := [[down,dh],[low,lh]]
 	for n in 2:  # jalan tepi danau, sisi selatan
 		var l: Array = LAKES[n]; var line := PackedVector2Array([[Vector2(0,1990),Vector2(20,2120)][n]]); var hs := [TOP]
