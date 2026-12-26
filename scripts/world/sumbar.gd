@@ -27,7 +27,7 @@ static func road_line() -> PackedVector2Array:
 		p.append(Vector2(sin(t*TAU*3.0)*110.0*sin(t*PI),lerpf(p[0].y,1500.0,t)))
 	for q in [Vector2(70,1540),Vector2(170,1610),Vector2(200,1720),Vector2(150,1830),Vector2(40,1890),Vector2(0,1990),Vector2(20,2120),Vector2(0,2190)]:
 		var a := p[p.size()-1]
-		for i in range(1,9): p.append(a.lerp(q,i/8.0))
+		for i in range(1,10): p.append(a.lerp(q,i/9.0))
 	return p
 
 # jalan tambahan: [garis, tinggi tiap titik]
@@ -43,6 +43,8 @@ static func side_roads() -> Array:
 	var out := [[down,dh],[low,lh]]
 	for n in 2:  # jalan tepi danau, sisi selatan
 		var l: Array = LAKES[n]; var line := PackedVector2Array([[Vector2(0,1990),Vector2(20,2120)][n]]); var hs := [TOP]
+		var awal: Vector2 = line[0]; var tepi: Vector2 = l[0]+Vector2(-1.0 if n == 1 else 1.0,0)*l[1]*1.4
+		for k in range(1,6): line.append(awal.lerp(tepi,k/6.0)); hs.append(TOP)  # sambungan dipecah, jangan satu ruas panjang
 		for i in 41:
 			var a := lerpf(TAU,PI,i/40.0) if n == 0 else lerpf(PI,TAU,i/40.0)
 			line.append(l[0]+Vector2(cos(a),sin(a))*l[1]*1.4); hs.append(lerpf(TOP,l[2]+1.5,clampf(i/8.0,0.0,1.0)))
