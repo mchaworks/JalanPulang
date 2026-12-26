@@ -89,7 +89,17 @@ func terrain_step() -> void:
 		WorkerThreadPool.wait_for_task_completion(terrain_task); terrain_task = -1
 		commit_chunk(terrain_data)
 	if not chunk_queue.is_empty():
-		terrain_task = WorkerThreadPool.add_task(_chunk_job.bind(chunk_queue.pop_front()))
+		# selalu dahulukan petak terdekat dari pemain SEKARANG, bukan dari tempat spawn
+		var at: Vector3 = ppos if foot else pos
+		var best := 0; var d := INF
+		for i in chunk_queue.size():
+			var c: Vector2i = chunk_queue[i]
+			var e := Vector2(-1237.5+c.x*225,-1237.5+c.y*225).distance_squared_to(Vector2(at.x,at.z))
+			if e < d: d = e; best = i
+		var next: Vector2i = chunk_queue[best]; chunk_queue.remove_at(best)
+		if d < 160.0*160.0:  # pemain sudah di atasnya: bangun sekarang juga
+			build_chunk(next.x,next.y); return
+		terrain_task = WorkerThreadPool.add_task(_chunk_job.bind(next))
 
 func _exit_tree() -> void:
 	if terrain_task >= 0: WorkerThreadPool.wait_for_task_completion(terrain_task)

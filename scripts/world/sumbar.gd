@@ -111,7 +111,9 @@ static func build(g: Node) -> void:
 		for j in range(108,224):
 			var x: float = i*9.0+g.hash2(i,j)*8.0; var z: float = j*10.0+g.hash2(j,i)*9.0
 			if g.noise(x/75+5,z/75) < 0.43 or g.hash2(i+7,j) > 0.9: continue
-			if canyon(x,z) > 0.02 and canyon(x,z) < 0.2 or (canyon(x,z) > 0.97): continue
+			if canyon(x,z) > 0.02: continue  # dinding ngarai terlalu curam, pohon jadi melayang
+			var hs := [g.hgt(x-4,z),g.hgt(x+4,z),g.hgt(x,z-4),g.hgt(x,z+4)]
+			if hs.max()-hs.min() > 5.0: continue
 			if (x > 240.0 and z < 1620.0) or (absf(x) < 420.0 and z > 1800.0 and z < 1975.0): continue  # sawit & teh
 			put.call(int(g.hash2(i,j+3)*3.99),x,z,0.75+g.hash2(i+1,j+1)*0.8)
 	for i in 14:  # kebun sawit: barisan rapi
@@ -153,10 +155,10 @@ static func oil_palm() -> ArrayMesh:
 # larik teh: pagar perdu menyambung mengikuti kontur, ada lorong petik
 static func tea_field(g: Node, trails: Array) -> void:
 	var m: StandardMaterial3D = g.mat(Color.WHITE,true)
-	var profile := [Vector2(-1.05,0.0),Vector2(-0.95,0.65),Vector2(-0.45,0.98),Vector2(0.45,0.98),Vector2(0.95,0.65),Vector2(1.05,0.0)]
+	var profile := [Vector2(-1.05,-0.35),Vector2(-0.95,0.65),Vector2(-0.45,0.98),Vector2(0.45,0.98),Vector2(0.95,0.65),Vector2(1.05,-0.35)]
 	var shade := ["1f4a1c","3d7a24","6fae33","69a630","33691f"]
+	var built := {}  # (kolom, baris) yang ada perdunya, untuk menutup ujung
 	for cx in range(-6,5):
-		var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES); var used := false
 		for r in 62:
 			for i in 40:
 				var x := cx*70.0+i*1.75
@@ -167,14 +169,26 @@ static func tea_field(g: Node, trails: Array) -> void:
 				if z > 1985.0 or g.road_dist(x,z) < 8.0 or canyon(x,z) > 0.02 or at.distance_to(MOSQUE) < 22.0 or at.distance_to(Vector2(-70,1862)) < 18.0 or LAKES.any(func(l): return at.distance_to(l[0]) < l[1]*1.22): continue
 				var end := Vector2(x+1.75,z2)
 				if trails.any(func(s): return [at,(at+end)*0.5,end].any(func(p): return p.distance_to(Geometry2D.get_closest_point_to_segment(p,s[0],s[1])) < 3.4)): continue  # jalan setapak bersih
-				var y: float = g.hgt(x,z)-0.1; var y2: float = g.hgt(x+1.75,z2)-0.1
-				var bump: float = 0.9+g.hash2(i+cx*40,r)*0.25
-				for k in 5:
-					var a: Vector2 = profile[k]; var b: Vector2 = profile[k+1]
-					var n := Vector3(0,b.x-a.x,a.y-b.y).normalized()
-					var c := Color(shade[k]).darkened(g.hash2(i,r+k)*0.18)
-					var q := [Vector3(x,y+a.y*bump,z+a.x),Vector3(x+1.75,y2+a.y*bump,z2+a.x),Vector3(x,y+b.y*bump,z+b.x),Vector3(x+1.75,y2+b.y*bump,z2+b.x)]
-					for v in [0,1,2,1,3,2]:
-						st.set_color(c); st.set_normal(n); st.add_vertex(q[v])
-				used = true
-		if used: g.inst(st.commit(),m)
+				built[Vector2i(cx*40+i,r)] = [Vector3(x,g.hgt(x,z)-0.1,z),Vector3(x+1.75,g.hgt(x+1.75,z2)-0.1,z2)]
+	var cells := {}
+	for key: Vector2i in built:
+		var id := floori(key.x/40.0)
+		if not cells.has(id): cells[id] = SurfaceTool.new(); cells[id].begin(Mesh.PRIMITIVE_TRIANGLES)
+		var st: SurfaceTool = cells[id]
+		var p: Vector3 = built[key][0]; var q: Vector3 = built[key][1]
+		# tinggi dihitung per sambungan supaya perdu bersebelahan menyatu tanpa celah
+		var h0: float = 0.9+g.hash2(key.x,key.y)*0.25; var h1: float = 0.9+g.hash2(key.x+1,key.y)*0.25
+		var at0 := func(k: int) -> Vector3: return p+Vector3(0,profile[k].y*h0,profile[k].x)
+		var at1 := func(k: int) -> Vector3: return q+Vector3(0,profile[k].y*h1,profile[k].x)
+		var tri := func(c: Color, n: Vector3, verts: Array):
+			for v in verts:
+				st.set_color(c); st.set_normal(n); st.add_vertex(v)
+		for k in 5:
+			var a: Vector2 = profile[k]; var b: Vector2 = profile[k+1]
+			var n := Vector3(0,b.x-a.x,a.y-b.y).normalized()
+			var c := Color(shade[k]).darkened(g.hash2(key.x,key.y+k)*0.18)
+			tri.call(c,n,[at0.call(k),at1.call(k),at0.call(k+1),at1.call(k),at1.call(k+1),at0.call(k+1)])
+		for k in range(1,5):
+			if not built.has(key+Vector2i(-1,0)): tri.call(Color(shade[1]),Vector3.LEFT,[at0.call(0),at0.call(k),at0.call(k+1)])
+			if not built.has(key+Vector2i(1,0)): tri.call(Color(shade[1]),Vector3.RIGHT,[at1.call(0),at1.call(k),at1.call(k+1)])
+	for st: SurfaceTool in cells.values(): g.inst(st.commit(),m)
