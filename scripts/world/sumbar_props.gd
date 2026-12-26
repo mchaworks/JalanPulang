@@ -11,6 +11,7 @@ static func build(g) -> void:
 		if r > 0.0: g.round_blocks.append([Vector2(x,z),r])
 		return Vector3(x,g.footing(x,z,maxf(r,1.0)),z)
 	var house := func(at: Vector3, yaw: float, w: float, d: float, wall: String, top: String):
+		g.add_clearing(Vector2(at.x,at.z),maxf(w,d)*0.5+1.5)
 		add.call(box,at,yaw,Vector3(0,0.2,0),Vector3(w+1.0,0.5,d+1.0),"8a857a")
 		add.call(box,at,yaw,Vector3(0,1.8,0),Vector3(w,2.8,d),wall)
 		add.call(roof,at,yaw,Vector3(0,4.1,0),Vector3(w+1.2,1.8,d+1.4),top)

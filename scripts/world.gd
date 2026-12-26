@@ -189,8 +189,15 @@ func road_net() -> Array:
 	road_paths.append_array(branches)
 	return road_paths
 
+var road_y := {}  # tinggi titik aspal yang sudah dihitung (satu titik dipakai banyak segitiga)
+
 func road_v(q: Vector2, lift := 0.0) -> Vector3:
-	return Vector3(q.x,road_info(q.x,q.y).y+0.14+lift,q.y)
+	var key := Vector2i(roundi(q.x*50.0),roundi(q.y*50.0))
+	var y: Variant = road_y.get(key)
+	if y == null:
+		y = road_info(q.x,q.y).y
+		road_y[key] = y
+	return Vector3(q.x,float(y)+0.14+lift,q.y)
 
 # arah samping rata-rata dua ruas, supaya tikungan tidak bercelah
 func side_at(p: PackedVector2Array, i: int) -> Vector2:
@@ -239,6 +246,15 @@ func road_cutters(r: Array, near: Array, lapis: int) -> Array:
 		if half > 0.0: out.append(road_quad(o,-half,half))
 	return out
 
+# buang titik kembar dan duri setipis rambut hasil clip_polygons
+func tanpa_duri(poly: PackedVector2Array) -> PackedVector2Array:
+	var i := 0
+	while poly.size() > 3 and i < poly.size():
+		var a := poly[(i-1+poly.size())%poly.size()]; var b := poly[i]; var c := poly[(i+1)%poly.size()]
+		if a.distance_to(b) < 0.01 or a.distance_to(c) < 0.01: poly.remove_at(i); i = maxi(0,i-1)
+		else: i += 1
+	return poly
+
 # strip dari geser e0 ke e1 (meter dari as jalan), tinggi turun dari lift0 ke lift1
 func road_piece(st: SurfaceTool, r: Array, e0: float, e1: float, lift0: float, lift1: float, col: Color, cutters: Array) -> void:
 	var pieces: Array = [road_quad(r,e0,e1)]
@@ -253,6 +269,9 @@ func road_piece(st: SurfaceTool, r: Array, e0: float, e1: float, lift0: float, l
 	var across: Vector2 = (r[2]-a).normalized().orthogonal()
 	for poly: PackedVector2Array in pieces:
 		var idx := Geometry2D.triangulate_polygon(poly)
+		if idx.is_empty():  # sisa potongan berduri membuat aspalnya hilang: bersihkan dulu
+			poly = tanpa_duri(poly)
+			idx = Geometry2D.triangulate_polygon(poly)
 		for t in range(0,idx.size(),3):
 			var tri := [poly[idx[t]],poly[idx[t+1]],poly[idx[t+2]]]
 			if (tri[1]-tri[0]).cross(tri[2]-tri[0]) < 0.0: tri = [tri[0],tri[2],tri[1]]  # menghadap ke atas
@@ -305,7 +324,7 @@ func build_road() -> void:
 		var bahu := road_cutters(r,near,LAPIS_BAHU)
 		var lereng := road_cutters(r,near,LAPIS_LERENG)
 		var marka := road_cutters(r,near,LAPIS_MARKA)
-		var base := Color(SURFACE[type]).darkened(hash2(i,id)*0.07)
+		var base := Color(SURFACE[type]).darkened(hash2(i,id)*0.015)  # beda antar potongan nyaris tak terlihat
 		road_piece(st,r,-w,w,0.0,0.0,base,aspal)
 		for side: float in [-1.0,1.0]:  # bahu kerikil, dan selokan di desa
 			road_piece(st,r,side*w,side*(w+1.1),-0.04,-0.04,Color("8a7b62"),bahu)
@@ -352,6 +371,7 @@ func build_road() -> void:
 				for p in ([a,b,c] if band[0] == 0.0 else [a,b,c,a,c,d]):
 					cap.set_color(band[4]); cap.add_vertex(p)
 	inst(cap.commit(),road_mat)
+	road_y.clear()
 
 func build_lake() -> void:
 	var sh := Shader.new()
@@ -422,8 +442,13 @@ func build_grass() -> void:
 	var gsh := Shader.new(); gsh.code = "shader_type spatial;render_mode cull_disabled;uniform float fade = 48.0;uniform float glow = 0.08;varying float h;void vertex(){h=clamp(VERTEX.y/0.7,0.0,1.0);VERTEX *= 1.0-smoothstep(fade*.65,fade,distance((MODEL_MATRIX*vec4(VERTEX,1.)).xyz,CAMERA_POSITION_WORLD));VERTEX.x+=sin(TIME*2.+MODEL_MATRIX[3].x+NODE_POSITION_WORLD.z+float(INSTANCE_ID))*.25*VERTEX.y*VERTEX.y;}void fragment(){ALBEDO=mix(vec3(.24,.33,.1),vec3(.6,.6,.25),h);EMISSION=ALBEDO*glow;NORMAL=(VIEW_MATRIX*vec4(0.,1.,0.,0.)).xyz;}"
 	grass_mat.shader = gsh
 
+var roadside_done := false
+
 func build_vegetation() -> void:
 	await get_tree().process_frame
+	for i in 900:  # lahan bangunan tepi jalan harus sudah tercatat sebelum tanaman ditanam
+		if roadside_done: break
+		await get_tree().process_frame
 	kinds = [call("pine",0),call("pine",1),call("pine",2),call("broad",0),call("broad",1),call("broad",2)]
 	var cells := {}
 	for ix in range(-82,83):
@@ -436,7 +461,7 @@ func build_vegetation() -> void:
 			var shore := lake_d(Vector2(x,z))
 			if shore < 92 or at_sea(x,z,6.0): continue
 			if hash2(ix+31,iz+17) > (0.55 if forest(x,z) else 0.04): continue
-			if reserved(x,z,3.0) or Rect2(-48,48,64,80).has_point(Vector2(x,z)) or call("slope",x,z) > 0.75: continue
+			if reserved(x,z,3.0) or cleared(Vector2(x,z),1.5) or Rect2(-48,48,64,80).has_point(Vector2(x,z)) or call("slope",x,z) > 0.75: continue
 			if ZONES.any(func(q): return q[1].distance_to(Vector2(x,z)) < q[3]+4.0): continue
 			var y := hgt(x,z)
 			if y > 135: continue
@@ -456,9 +481,9 @@ func build_vegetation() -> void:
 	tree_cells(cells,func(key): return cheap[key.z/3],"trees_far")
 	await call("build_undergrowth")
 	if get("stats") != null: call("apply_quality",get("level"))
-	Sumbar.build(self)
 	preload("res://scripts/world/sumbar_props.gd").build(self)
 	var wisata := preload("res://scripts/world/ranah_wisata.gd").new(); wisata.game = self; add_child(wisata)
+	Sumbar.build(self)  # paling akhir: kebun teh dan pohon menghindari warung dan vila
 	gen_veg = 1.0
 
 func tree_cells(cells: Dictionary, mesh_for: Callable, group: String) -> void:
@@ -488,7 +513,7 @@ func grass_list(k: Vector2i, count: int) -> Array:
 		for b in count:
 			var gx := k.x*16+a*gap+hash2(k.x*20+a,k.y*20+b)*gap; var gz := k.y*16+b*gap+hash2(k.y*20+b,k.x*20+a)*gap
 			var p := Vector2(gx,gz)
-			if road_dist(gx,gz) <= 6.5 or Sumbar.water(gx,gz) > -900.0 or lake_d(p) <= 62 or ranau_paved(p) or paved(p) or (river and on_river(gx,gz)) or at_sea(gx,gz,12.0) or (absf(gx-105.0) < 10.0 and absf(gz-1899.0) < 10.0): continue
+			if road_dist(gx,gz) <= 6.5 or Sumbar.water(gx,gz) > -900.0 or lake_d(p) <= 62 or ranau_paved(p) or paved(p) or cleared(p,0.0,true) or (river and on_river(gx,gz)) or at_sea(gx,gz,12.0) or (absf(gx-105.0) < 10.0 and absf(gz-1899.0) < 10.0): continue
 			if near.any(func(s): return s["kind"] != "pole" and s["p"].distance_to(p) < (9.5 if s["kind"] == "spbu" else 4.0)): continue
 			list.append(Transform3D(Basis(Vector3.UP,hash2(a,b)*6),Vector3(gx,hgt(gx,gz),gz)))
 	return list

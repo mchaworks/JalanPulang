@@ -145,6 +145,21 @@ func reserved(x: float, z: float, margin: float) -> bool:  # area tanpa pohon/ru
 		if r > 0 and s["p"].distance_to(Vector2(x,z)) < r+margin: return true
 	return false
 
+# Lahan bangunan: perdu teh, pohon, dan rumput tidak boleh tumbuh menembus warung atau lantai.
+var clear_grid := {}  # petak 16 m -> [pusat, radius, berlantai]
+
+func add_clearing(c: Vector2, r: float, floored := true) -> void:
+	for i in range(floori((c.x-r-4.0)/16.0),floori((c.x+r+4.0)/16.0)+1):
+		for j in range(floori((c.y-r-4.0)/16.0),floori((c.y+r+4.0)/16.0)+1):
+			var key := Vector2i(i,j)
+			if not clear_grid.has(key): clear_grid[key] = []
+			clear_grid[key].append([c,r,floored])
+
+func cleared(p: Vector2, margin := 0.0, floor_only := false) -> bool:  # margin paling besar 4 m
+	for s in clear_grid.get(Vector2i(floori(p.x/16.0),floori(p.y/16.0)),[]):
+		if (s[2] or not floor_only) and p.distance_to(s[0]) < s[1]+minf(margin,4.0): return true
+	return false
+
 # Tabrakan otomatis untuk semua benda kotak yang menapak tanah (diisi dari part()).
 var box_grid := {}  # petak 8 m -> [pusat, arah, setengah ukuran, tinggi di atas tanah]
 
@@ -197,9 +212,72 @@ func coast(x: float, z: float) -> float:
 func at_sea(x: float, z: float, margin: float) -> bool:
 	return coast(x,z) > 0.3 and Vector2(x,z).length() > r2(atan2(z,x))+margin
 
-func road_info(x: float, z: float) -> Vector2:  # x = jarak ke jalan terdekat, y = tinggi jalan itu
-	if native != null: return native.road_info(x,z)
-	var p := Vector2(x,z); var r := p.length(); var a := atan2(z,x)
+# ---- sambungan tinggi di pertigaan ----
+# Tinggi "jalan terdekat" meloncat di tempat dua jalan bertemu: aspalnya jadi undakan (sampai 66 cm)
+# dan bercelah. Di sekitar jalan, tinggi semua jalan yang berdekatan dicampur halus.
+# Sengaja hanya di GDScript, di atas hasil Rust maupun GDScript, jadi keduanya tetap sama persis.
+var join_grid := {}  # petak 16 m -> [a, b, tinggi a, tinggi b, nomor jalan]
+const JOIN_R := 9.0  # panjang peralihan antar jalan
+
+func add_seg(a: Vector2, b: Vector2, ha: float, hb: float, road: int) -> void:
+	var c := Vector2i(floori(a.x/64),floori(a.y/64))
+	for dx in range(-1,2):
+		for dz in range(-1,2):
+			var key := c+Vector2i(dx,dz)
+			if not branch_grid.has(key): branch_grid[key] = []
+			branch_grid[key].append([a,b,ha,hb])
+	var seg := [a,b,ha,hb,road]
+	for i in range(floori((minf(a.x,b.x)-26.0)/16.0),floori((maxf(a.x,b.x)+26.0)/16.0)+1):
+		for j in range(floori((minf(a.y,b.y)-26.0)/16.0),floori((maxf(a.y,b.y)+26.0)/16.0)+1):
+			var key := Vector2i(i,j)
+			if not join_grid.has(key): join_grid[key] = []
+			join_grid[key].append(seg)
+
+func road_info(x: float, z: float) -> Vector2:  # x = jarak ke jalan terdekat, y = tinggi permukaannya
+	var v := road_base(x,z)
+	if v.x > 16.0: return v
+	var list: Array = join_grid.get(Vector2i(floori(x/16.0),floori(z/16.0)),[])
+	if list.is_empty(): return v
+	return Vector2(v.x,lerpf(road_join(Vector2(x,z),v.x,list),v.y,smoothstep(10.0,16.0,v.x)))
+
+func road_join(p: Vector2, near: float, list: Array) -> float:
+	var main_d := 999.0; var main_h := 0.0; var ring := Vector3(999,0,999)
+	if p.length_squared() < 1440000.0:  # di luar 1,2 km tidak ada jalan lingkar
+		ring = road_main(p)  # jarak & tinggi jalan lingkar, jarak jalan danau
+		main_d = minf(ring.x,ring.z); main_h = 1.2 if ring.z < ring.x else ring.y
+	var n := list.size()
+	var dist := PackedFloat32Array(); dist.resize(n)
+	var along := PackedFloat32Array(); along.resize(n)
+	var closest := PackedFloat32Array(); closest.resize(32); closest.fill(1e9)  # jarak terdekat tiap jalan
+	for k in n:
+		var s: Array = list[k]
+		var a: Vector2 = s[0]; var ab: Vector2 = s[1]-a
+		var t := clampf((p-a).dot(ab)/maxf(0.0001,ab.length_squared()),0.0,1.0)
+		var d := p.distance_to(a+ab*t)
+		dist[k] = d; along[k] = t
+		if d < closest[s[4]]: closest[s[4]] = d
+	var sum := PackedFloat64Array(); sum.resize(32)
+	var weight := PackedFloat64Array(); weight.resize(32)
+	var branch_k := smoothstep(6.0,70.0,main_d)
+	for k in n:
+		var s: Array = list[k]; var road: int = s[4]
+		var best := closest[road]
+		var u := 1.0-(dist[k]-best)/6.0  # antar ruas satu jalan
+		if u <= 0.0 or best-near >= JOIN_R: continue
+		sum[road] += lerpf(main_h,lerpf(s[2],s[3],along[k]),branch_k)*u*u
+		weight[road] += u*u
+	var total := 0.0; var out := 0.0
+	var w := maxf(0.0,1.0-(ring.x-near)/JOIN_R); total += w*w; out += w*w*ring.y
+	w = maxf(0.0,1.0-(ring.z-near)/JOIN_R); total += w*w; out += w*w*1.2
+	for road in 32:
+		if weight[road] <= 0.0: continue
+		w = maxf(0.0,1.0-(closest[road]-near)/JOIN_R)
+		total += w*w; out += w*w*sum[road]/weight[road]
+	return out/total if total > 0.0 else main_h
+
+# x = jarak ke lingkar dalam/luar/jari-jari, y = tingginya, z = jarak ke jalan danau
+func road_main(p: Vector2) -> Vector3:
+	var r := p.length(); var a := atan2(p.y,p.x)
 	var inner := rr(a); var outer := r2(a)
 	var k1 := (420.0*cos(3*a)+300.0*cos(5*a))/maxf(r,1.0)  # kemiringan lingkar dalam
 	var k2 := 160.0*cos(4*a+1.0)/maxf(r,1.0)
@@ -207,9 +285,15 @@ func road_info(x: float, z: float) -> Vector2:  # x = jarak ke jalan terdekat, y
 	var d := minf(absf(r-inner)/sqrt(1.0+k1*k1),absf(r-outer)/sqrt(1.0+k2*k2))
 	if r > inner and r < outer:
 		for s in SPOKES: d = minf(d,absf(wrapf(a-s,-PI,PI))*r)
-	var h := ry(a)
-	var dl := absf(lake_d(p)-LAKE_ROAD)*2.4
-	if dl < d: d = dl; h = 1.2
+	return Vector3(d,ry(a),absf(lake_d(p)-LAKE_ROAD)*2.4)
+
+# jarak dan tinggi jalan terdekat apa adanya (sama persis dengan rust/src/lib.rs)
+func road_base(x: float, z: float) -> Vector2:
+	if native != null: return native.road_info(x,z)
+	var p := Vector2(x,z)
+	var ring := road_main(p)
+	var d: float = ring.x; var h: float = ring.y
+	if ring.z < d: d = ring.z; h = 1.2
 	var main_d := d; var main_h := h
 	for s in branch_grid.get(Vector2i(floori(x/64),floori(z/64)),[]):
 		var q := Geometry2D.get_closest_point_to_segment(p,s[0],s[1])
@@ -220,7 +304,7 @@ func road_info(x: float, z: float) -> Vector2:  # x = jarak ke jalan terdekat, y
 			h = lerpf(main_h,lerpf(s[2],s[3],t),smoothstep(6.0,70.0,main_d))
 	return Vector2(d,h)
 
-func road_dist(x: float, z: float) -> float: return road_info(x,z).x
+func road_dist(x: float, z: float) -> float: return road_base(x,z).x
 
 func forest(x: float, z: float) -> bool:
 	var p := Vector2(x,z)
@@ -281,7 +365,7 @@ func hgt_core(x: float, z: float) -> float:
 		h += m[1]*(1.0-smoothstep(0.15,1.0,Vector2(x,z).distance_to(m[0])/m[2]))*(0.8+noise(x/40,z/40)*0.4)
 	for zone in ZONES:  # bentuk bukit dan padang
 		h = lerpf(zone[2],h,smoothstep(zone[3],zone[4],Vector2(x,z).distance_to(zone[1])))
-	var road := road_info(x,z)
+	var road := road_base(x,z)
 	h = lerpf(road.y,h,smoothstep(18.0,75.0,road.x))
 	# tebing hijau di sisi barat jalan danau: bukit di kiri, air di kanan
 	var lq := Vector2(x,z)-LAKE
@@ -366,13 +450,7 @@ func build_branches() -> void:
 			var u: float = clampf((run[i]-8.0)/(total-8.0-12.0),0.0,1.0)  # datar dulu di pertigaan
 			hs[i] = lerpf(ry(a),z[2],lerpf(u,smoothstep(0.0,1.0,u),0.15))
 		branches.append(line)
-		for i in count:
-			var c := Vector2i(floori(line[i].x/64),floori(line[i].y/64))
-			for dx in range(-1,2):
-				for dz in range(-1,2):
-					var key := c+Vector2i(dx,dz)
-					if not branch_grid.has(key): branch_grid[key] = []
-					branch_grid[key].append([line[i],line[i+1],hs[i],hs[i+1]])
+		for i in count: add_seg(line[i],line[i+1],hs[i],hs[i+1],n)
 
 	var link := PackedVector2Array(); var hs := []  # jalan masuk Danau Ranau
 	var side := (LINK_B-LINK_A).normalized().orthogonal()
@@ -381,23 +459,11 @@ func build_branches() -> void:
 		link.append(LINK_A.lerp(LINK_B,t)+side*sin(t*TAU*1.5)*sin(t*PI)*45.0)
 		hs.append(lerpf(1.2,ry(0.0),t)+11.0*pow(sin(t*PI),2.0))
 	branches.append(link)
-	for i in 100:
-		var c := Vector2i(floori(link[i].x/64),floori(link[i].y/64))
-		for dx in range(-1,2):
-			for dz in range(-1,2):
-				var key := c+Vector2i(dx,dz)
-				if not branch_grid.has(key): branch_grid[key] = []
-				branch_grid[key].append([link[i],link[i+1],hs[i],hs[i+1]])
+	for i in 100: add_seg(link[i],link[i+1],hs[i],hs[i+1],ZONES.size())
 	for r in Sumbar.side_roads():
 		var sline: PackedVector2Array = r[0]; var heights: Array = r[1]
 		branches.append(sline)
-		for k in sline.size()-1:
-			var cell := Vector2i(floori(sline[k].x/64),floori(sline[k].y/64))
-			for dx in range(-1,2):
-				for dz in range(-1,2):
-					var key := cell+Vector2i(dx,dz)
-					if not branch_grid.has(key): branch_grid[key] = []
-					branch_grid[key].append([sline[k],sline[k+1],heights[k],heights[k+1]])
+		for k in sline.size()-1: add_seg(sline[k],sline[k+1],heights[k],heights[k+1],branches.size())
 	var up: PackedVector2Array = Sumbar.road_line()  # jalan ke Ranah Minang
 	var base_y: float = ry(PI/2.0); var climbed := 0.0
 	branches.append(up)
@@ -409,14 +475,9 @@ func build_branches() -> void:
 		var y1: float = lerpf(base_y,Sumbar.TOP,smoothstep(0.0,1.0,clampf(climbed/900.0,0.0,1.0)))
 		# ujung utara turun halus ke lingkar Danau Bawah
 		var end_y: float = Sumbar.LAKES[1][2]+1.5
-		y0 = lerpf(y0,end_y,smoothstep(0.0,1.0,1.0-clampf((total-climbed+up[i].distance_to(up[i+1]))/130.0,0.0,1.0)))
-		y1 = lerpf(y1,end_y,smoothstep(0.0,1.0,1.0-clampf((total-climbed)/130.0,0.0,1.0)))
-		var c := Vector2i(floori(up[i].x/64),floori(up[i].y/64))
-		for dx in range(-1,2):
-			for dz in range(-1,2):
-				var key := c+Vector2i(dx,dz)
-				if not branch_grid.has(key): branch_grid[key] = []
-				branch_grid[key].append([up[i],up[i+1],y0,y1])
+		y0 = lerpf(y0,end_y,smoothstep(0.0,1.0,1.0-clampf((total-climbed+up[i].distance_to(up[i+1])-25.0)/130.0,0.0,1.0)))
+		y1 = lerpf(y1,end_y,smoothstep(0.0,1.0,1.0-clampf((total-climbed-25.0)/130.0,0.0,1.0)))
+		add_seg(up[i],up[i+1],y0,y1,branches.size())
 	setup_native()
 
 func branch_dist(p: Vector2) -> float:

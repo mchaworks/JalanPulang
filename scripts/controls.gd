@@ -124,6 +124,14 @@ func dust_at(at: Vector3, on: bool) -> void:
 	dust.position = at
 	dust.emitting = on
 
+# kemiringan jalan di bawah motor: x = sudut, y = geser tegak supaya kedua roda menapak
+func slope_pose(at: Vector3, heading: float) -> Vector2:
+	var nose := Vector2(sin(heading),cos(heading))*0.7
+	var front := ground(at.x+nose.x,at.z+nose.y); var back := ground(at.x-nose.x,at.z-nose.y)
+	var mid := ground(at.x,at.z)
+	if at.y-mid > 0.2 or absf(front-back) > 1.0: return Vector2.ZERO  # sedang melayang, atau di bibir dek
+	return Vector2(atan2(front-back,1.4),(front+back)*0.5-mid)
+
 func road_height(p: Vector2, rough: float, sp: float) -> float:
 	return bump_at(p)+(noise(p.x*0.9,p.y*0.9)-0.5)*0.04*rough*minf(1.0,sp/6.0)
 

@@ -258,6 +258,8 @@ func warung(at: Vector3, yaw: float, i: int) -> void:
 	for k in 9: put(box,at,Vector3(0.22,0.34,0.22),WARNA[(i+k)%6],yaw,Vector3(-1.5+k*0.37,1.3,-0.05))
 	put(box,at,Vector3(3.0,0.1,0.5),"6b4a2f",yaw,Vector3(0,0.5,2.2))
 	var turn := Basis(Vector3.UP,yaw)
+	var lot: Vector3 = at+turn*Vector3(1.0,0,0.6)
+	game.add_clearing(Vector2(lot.x,lot.z),4.8)
 	folk(at+turn*Vector3(0.3,0.15,-0.7),yaw,0,false)
 	folk(at+turn*Vector3(-0.8,0.0,2.2),yaw+PI,1); folk(at+turn*Vector3(0.7,0.0,2.2),yaw+PI-0.2,1)
 	game.parked(at+turn*Vector3(3.4,0.0,1.0),yaw+0.3,i)
@@ -265,6 +267,7 @@ func warung(at: Vector3, yaw: float, i: int) -> void:
 	block(at.x,at.z,2.1,1.0,yaw)
 
 func gazebo(at: Vector3, i: int) -> void:
+	game.add_clearing(Vector2(at.x+2.0,at.z),5.0)
 	put(box,at,Vector3(4,0.3,4),"a9825a",0.0,Vector3(0,0.2,0))
 	for x in [-1.8,1.8]:
 		for z in [-1.8,1.8]: put(box,at,Vector3(0.18,2.6,0.18),"6b4a30",0.0,Vector3(x,1.6,z))

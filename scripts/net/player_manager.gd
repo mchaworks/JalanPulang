@@ -5,6 +5,7 @@ const Merge := preload("res://scripts/perf/mesh_merge.gd")
 
 var mates := {}
 var names := {}
+var pose := Callable()  # kemiringan jalan di bawah motor pemain lain
 
 func apply_roster(players: Array, me: String) -> void:
 	names.clear()
@@ -68,9 +69,10 @@ func _apply(mate: Dictionary, w: float) -> void:
 	# lompatan jauh (spawn ulang) langsung dipindah, bukan digeser
 	holder.position = p if holder.position.distance_to(p) > 20 else holder.position.lerp(p,w)
 	holder.rotation.y = lerp_angle(holder.rotation.y,s[3],w)
-	root.rotation.x = lerpf(root.rotation.x,-s[5],w)
+	var tilt: Vector2 = pose.call(holder.position,holder.rotation.y) if pose.is_valid() else Vector2.ZERO
+	root.rotation.x = lerpf(root.rotation.x,-s[5]-tilt.x,w)
 	root.rotation.z = lerpf(root.rotation.z,-s[4],w)
-	root.position.y = (0.68 if s[5] > 0 else 0.75)*sin(absf(s[5]))
+	root.position.y = (0.68 if s[5] > 0 else 0.75)*sin(absf(s[5]))+tilt.y
 	var rider: Node3D = mate["rider"]
 	if rider: rider.visible = not on_foot
 	walker.visible = on_foot

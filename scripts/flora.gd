@@ -8,7 +8,7 @@ func slope(x: float, z: float) -> float:
 
 func can_place(x: float, z: float, r: float, max_slope := 0.6) -> bool:
 	var p := Vector2(x,z)
-	if road_dist(x,z) < 6.5+r or reserved(x,z,r+0.5) or at_sea(x,z,6.0+r) or lake_d(p) < 62.0: return false
+	if road_dist(x,z) < 6.5+r or reserved(x,z,r+0.5) or cleared(p,r) or at_sea(x,z,6.0+r) or lake_d(p) < 62.0: return false
 	if Rect2(-48,48,64,80).grow(r).has_point(p): return false  # area wisata Ranau (parkir, warung, dermaga)
 	for q in ZONES:
 		if p.distance_to(q[1]) < q[3]+4.0+r: return false

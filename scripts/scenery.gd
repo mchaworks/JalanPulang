@@ -604,6 +604,7 @@ func rain_sound() -> void:
 
 func scenery_start() -> void:
 	await build_roadside()
+	set("roadside_done",true)
 	siapkan_lampu_jalan()
 	rain_sound_start()
 	headlight.spot_range = 45; headlight.spot_angle = 34; headlight.light_color = Color("fff1cf")

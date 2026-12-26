@@ -3,6 +3,8 @@ extends "res://scripts/warga.gd"
 
 var st_box: Array = []
 var st_roof: Array = []
+var st_bangku: Array = []
+const Bangku = preload("res://scripts/bangku.gd")
 var story_spots: Array = []  # [jenis, posisi, arah jalan]
 
 func build_extra_detail() -> void:
@@ -39,12 +41,14 @@ func build_story_roadside() -> void:
 			var n: int = count.get(kind,0); count[kind] = n+1
 			story_spots.append([kind,c,out])
 			call("story_"+kind,c,out,n)
+			add_clearing(c,8.0,false)
 			if kind == "pantai":
 				for k in 5:
 					var q := c+out.orthogonal()*(k*3.5-7.0)+out*(3.0+hash2(k,n)*5.0)
 					if can_place(q.x,q.y,0.5): palms.append([q,hash2(q.x,q.y)])
 	var m := StandardMaterial3D.new(); m.vertex_color_use_as_albedo = true; m.vertex_color_is_srgb = true; m.roughness = 0.95
 	batch(BoxMesh.new(),m,st_box,"clutter"); batch(PrismMesh.new(),m,st_roof,"detail")
+	batch(Bangku.badan(),null,st_bangku,"detail",1); batch(Bangku.baut(),null,st_bangku,"detail",0,30.0)
 	for v in 2:
 		var entries := []
 		for e in palms:
@@ -118,12 +122,79 @@ func story_hutan(c: Vector2, out: Vector2, n: int) -> void:
 	prop(c,out,Vector3(-5.5,0.5,0),Vector3(0.2,1.0,0.2),"eee8d8")
 	prop(c,out,Vector3(-5.5,1.05,0),Vector3(0.22,0.2,0.22),"c8382e")
 
+# Dek beton Titik Pandang: lapisan nat, panel cor 4x6, kanstin per balok, kerikil, retak.
+# x = menjauhi jalan (-6 .. 1), z = sejajar jalan (-4,6 .. 4,6); muka dek 0,325 m di atas tanah.
+func dek_pandang(c: Vector2, out: Vector2, n: int) -> void:
+	var lebar := 6.64/4.0; var panjang := 8.84/6.0
+	for i in 4:
+		for j in 6:
+			var x := -5.82+lebar*(i+0.5); var z := -4.42+panjang*(j+0.5)
+			var s := Vector3(lebar-0.025,0.1,panjang-0.025)
+			lay_prop(c,out,Vector3(x,0.25,z),Vector3(lebar,0.1,panjang),"45423b")  # dasar nat: kisi sama dengan panel
+			lay_prop(c,out,Vector3(x,0.275,z),s,["747066","6d695f","7b776d","67635a"][int(hash2(i+n,j)*4.0)%4])
+			for k in 12:  # kerikil yang menyembul
+				var u := 0.05+hash2(i*31+k,j*17+n)*0.9; var v := 0.05+hash2(j*29+k,i*13+n)*0.9
+				var r := 0.008+hash2(k,i+j*7)*0.016
+				var at := Vector2(x+(u-0.5)*s.x,z+(v-0.5)*s.z)
+				tempel(c,out,Vector2(x,z),s,[at+Vector2(-r,0),at+Vector2(0,-r*0.7),at+Vector2(r,0),at+Vector2(0,r*0.7)],["4c483f","98948a","575044"][k%3])
+			if hash2(i*5+n,j*3) > 0.8:  # retak rambut
+				var p := Vector2(x-s.x*0.45,z+(hash2(i,j+n)-0.5)*s.z*0.4)
+				for k in 10:
+					var q := p+Vector2(s.x*0.07,(hash2(k+i,j+n)-0.5)*0.13)
+					var t := (q-p).orthogonal().normalized()*(0.008-k*0.0006)
+					tempel(c,out,Vector2(x,z),s,[p-t,q-t*0.8,q+t*0.8,p+t],"35322c")
+					p = q
+	for sisi: float in [-5.91,0.91]:  # kanstin panjang (sisi jalan dan belakang)
+		for j in 15:
+			lay_prop(c,out,Vector3(sisi,0.24,-4.6+9.2/15.0*(j+0.5)),Vector3(0.18,0.28,9.2/15.0-0.02),["8a867b","7f7b70"][j%2])
+	for sisi: float in [-4.51,4.51]:  # kanstin samping
+		for i in 11:
+			lay_prop(c,out,Vector3(-5.82+6.64/11.0*(i+0.5),0.24,sisi),Vector3(6.64/11.0-0.02,0.28,0.18),["8a867b","7f7b70"][i%2])
+
+# bidang tipis yang menempel di panel: tingginya mengikuti segitiga panel yang sama dengan drape()
+func tempel(c: Vector2, out: Vector2, pusat: Vector2, s: Vector3, pts: Array, col: String) -> void:
+	var b := Basis(Vector3.UP,atan2(-out.y,out.x))
+	var dunia := func(p: Vector2) -> Vector3: return Vector3(c.x,0,c.y)+b*Vector3(p.x,0,p.y)
+	var nx := maxi(1,ceili(s.x)); var nz := maxi(1,ceili(s.z))
+	var v := []
+	for p: Vector2 in pts:
+		var f := Vector2(clampf((p.x-pusat.x)/s.x+0.5,0,1)*nx,clampf((p.y-pusat.y)/s.z+0.5,0,1)*nz)
+		var i := mini(int(f.x),nx-1); var j := mini(int(f.y),nz-1); f -= Vector2(i,j)
+		var h := []
+		for e: Array in [[0,0],[1,0],[1,1],[0,1]]:
+			var w: Vector3 = dunia.call(pusat+Vector2(s.x*(float(i+e[0])/nx-0.5),s.z*(float(j+e[1])/nz-0.5)))
+			h.append(hgt(w.x,w.z))
+		var y: float = h[0]+(h[1]-h[0])*f.x+(h[2]-h[1])*f.y if f.x >= f.y else h[0]+(h[3]-h[0])*f.y+(h[2]-h[3])*f.x
+		var at: Vector3 = dunia.call(p)
+		v.append(Vector3(at.x,y+0.329,at.z))
+	var o: Vector3 = dunia.call(pusat)
+	var key := Vector2i(floori(o.x/CELL),floori(o.z/CELL))  # panel ini sudah membuat petaknya
+	if drape_tools.has(key): drape_quad(drape_tools[key],v,Vector3.UP,Color(col))
+
+# bangku datar di atas tanah miring: tiap rangka punya pondasi beton setinggi yang dibutuhkan
+func bangku_pandang(c: Vector2, out: Vector2, z: float) -> void:
+	var h := atan2(-out.y,out.x); var b := Basis(Vector3.UP,h)
+	var o := Vector3(c.x,0,c.y)+b*Vector3(0,0,z)
+	var muka := func(x: float, dz: float) -> float:
+		var p := o+b*Vector3(x,0,dz)
+		return hgt(p.x,p.z)+0.325
+	var alas := -1e9
+	for x: float in Bangku.KAKI_X:
+		for dz: float in Bangku.RANGKA_Z: alas = maxf(alas,muka.call(x,dz))
+	alas += 0.06
+	o.y = alas
+	st_bangku.append([Transform3D(b,o),Color.WHITE])
+	for dz: float in Bangku.RANGKA_Z:
+		var bawah := minf(muka.call(-0.25,dz),muka.call(0.27,dz))-0.15
+		var t := alas-0.06-bawah
+		part(st_box,o,h,Vector3(0.01,-0.06-t*0.5,dz),Vector3(0.52,t,0.18),"69655c",false)
+
 func story_gunung(c: Vector2, out: Vector2, n: int) -> void:
 	if n%2 == 0:  # tempat berhenti dengan bangku
-		for j in range(-4,5): lay_prop(c,out,Vector3(-3.5,0.1,j),Vector3(5.0,0.45,1.15),"a49c8d")
-		for z in [-2.0,2.0]:
-			prop(c,out,Vector3(0,0.45,z),Vector3(0.5,0.1,1.8),"987451")
-			prop(c,out,Vector3(0.28,0.85,z),Vector3(0.08,0.45,1.8),"987451")
+		add_clearing(c-out*2.5,6.0)  # lantainya bersih dari rumput
+		dek_pandang(c,out,n)
+		for z: float in [-2.0,2.0]:
+			bangku_pandang(c,out,z)
 			round_blocks.append([c+out.orthogonal()*z,0.8])
 		var w := c-out*2.0
 		sign_at(Vector3(w.x,hgt(w.x,w.y)+2.4,w.y),"Titik Pandang")

@@ -50,12 +50,15 @@ func warm_up() -> void:
 	for i in 4: await get_tree().process_frame
 	snap_light()
 
+var tilt := Vector2.ZERO  # motor ikut miring di tanjakan dan turunan
+
 func _process(delta: float) -> void:
 	var dt := minf(delta,0.05)
 	drive(dt)
 	if foot: walk(dt)
 	bike.position = pos; bike.rotation.y = yaw
-	body.rotation = Vector3(-pit+dive,0,-lean); body.position.y = (0.68 if pit > 0 else 0.75)*sin(absf(pit))+susp
+	tilt = tilt.lerp(slope_pose(pos,yaw),minf(1.0,dt*12.0))
+	body.rotation = Vector3(-pit-tilt.x+dive,0,-lean); body.position.y = (0.68 if pit > 0 else 0.75)*sin(absf(pit))+susp+tilt.y
 	for n in ["fw","bw"]:
 		var w: Node3D = parts[n]
 		if w: w.rotate_x(vel.length()*dt/0.375)
@@ -84,7 +87,7 @@ const RoomPanel := preload("res://scripts/ui/room_panel.gd")
 
 func online_start() -> void:
 	net = Net.new(); players = Players.new(); voice = Voice.new(); convoy = Convoy.new(); room_ui = RoomPanel.new()
-	mates = players.mates
+	mates = players.mates; players.pose = slope_pose
 	voice.setup(net,players); convoy.setup(net); room_ui.setup(voice,convoy)
 	for n in [net,players,convoy,voice,room_ui]: add_child(n)
 	net.status_changed.connect(func(t): room_ui.status.text = t)
