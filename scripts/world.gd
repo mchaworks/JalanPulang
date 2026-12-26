@@ -450,6 +450,7 @@ func build_vegetation() -> void:
 	if get("stats") != null: call("apply_quality",get("level"))
 	Sumbar.build(self)
 	preload("res://scripts/world/sumbar_props.gd").build(self)
+	var wisata := preload("res://scripts/world/ranah_wisata.gd").new(); wisata.game = self; add_child(wisata)
 	gen_veg = 1.0
 
 func tree_cells(cells: Dictionary, mesh_for: Callable, group: String) -> void:
@@ -479,7 +480,7 @@ func grass_list(k: Vector2i, count: int) -> Array:
 		for b in count:
 			var gx := k.x*16+a*gap+hash2(k.x*20+a,k.y*20+b)*gap; var gz := k.y*16+b*gap+hash2(k.y*20+b,k.x*20+a)*gap
 			var p := Vector2(gx,gz)
-			if road_dist(gx,gz) <= 6.5 or lake_d(p) <= 62 or ranau_paved(p) or paved(p) or (river and on_river(gx,gz)) or at_sea(gx,gz,12.0) or (absf(gx-105.0) < 10.0 and absf(gz-1899.0) < 10.0): continue
+			if road_dist(gx,gz) <= 6.5 or Sumbar.water(gx,gz) > -900.0 or lake_d(p) <= 62 or ranau_paved(p) or paved(p) or (river and on_river(gx,gz)) or at_sea(gx,gz,12.0) or (absf(gx-105.0) < 10.0 and absf(gz-1899.0) < 10.0): continue
 			if near.any(func(s): return s["kind"] != "pole" and s["p"].distance_to(p) < (9.5 if s["kind"] == "spbu" else 4.0)): continue
 			list.append(Transform3D(Basis(Vector3.UP,hash2(a,b)*6),Vector3(gx,hgt(gx,gz),gz)))
 	return list

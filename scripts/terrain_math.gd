@@ -316,6 +316,8 @@ func wave(x: float, z: float) -> float:
 	return sin(x*0.35+t*1.1)*0.07+sin(z*0.55-t*0.8)*0.05
 
 func water_level(x: float, z: float) -> float:
+	var sw := Sumbar.water(x,z)
+	if sw > -900.0: return sw+wave(x,z)
 	if lake_d(Vector2(x,z)) < 68.0: return -2.0+wave(x,z)
 	if at_sea(x,z,80.0): return SEA_Y+wave(x,z)
 	return -999.0
@@ -399,10 +401,16 @@ func build_branches() -> void:
 	var up: PackedVector2Array = Sumbar.road_line()  # jalan ke Ranah Minang
 	var base_y: float = ry(PI/2.0); var climbed := 0.0
 	branches.append(up)
+	var total := 0.0
+	for i in up.size()-1: total += up[i].distance_to(up[i+1])
 	for i in up.size()-1:
 		var y0: float = lerpf(base_y,Sumbar.TOP,smoothstep(0.0,1.0,clampf(climbed/900.0,0.0,1.0)))
 		climbed += up[i].distance_to(up[i+1])
 		var y1: float = lerpf(base_y,Sumbar.TOP,smoothstep(0.0,1.0,clampf(climbed/900.0,0.0,1.0)))
+		# ujung utara turun halus ke lingkar Danau Bawah
+		var end_y: float = Sumbar.LAKES[1][2]+1.5
+		y0 = lerpf(y0,end_y,smoothstep(0.0,1.0,1.0-clampf((total-climbed+up[i].distance_to(up[i+1]))/130.0,0.0,1.0)))
+		y1 = lerpf(y1,end_y,smoothstep(0.0,1.0,1.0-clampf((total-climbed)/130.0,0.0,1.0)))
 		var c := Vector2i(floori(up[i].x/64),floori(up[i].y/64))
 		for dx in range(-1,2):
 			for dz in range(-1,2):

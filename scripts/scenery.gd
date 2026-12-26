@@ -258,6 +258,14 @@ func sign_post(at: Vector3) -> void:
 	add_box(Vector2(at.x,at.z),0.0,Vector2(0.06,0.06),at.y-low)
 
 func sign_at(at: Vector3, text: String, post := false) -> void:
+	if post and road_dist(at.x,at.z) < 6.4:
+		var p := Vector2(at.x,at.z)
+		var g := Vector2(road_dist(p.x+1,p.y)-road_dist(p.x-1,p.y),road_dist(p.x,p.y+1)-road_dist(p.x,p.y-1))
+		g = g.normalized() if g.length() > 0.05 else Vector2.RIGHT
+		for i in 12:
+			if road_dist(p.x,p.y) >= 6.6: break
+			p += g
+		at = Vector3(p.x,at.y,p.y)
 	if post: sign_post(at)
 	var l := Label3D.new(); l.text = text; l.position = at; l.pixel_size = 0.008; l.outline_size = 10
 	l.billboard = BaseMaterial3D.BILLBOARD_FIXED_Y; l.modulate = Color("fff0c8"); l.visibility_range_end = 70; l.visibility_range_begin = 3.0
@@ -269,6 +277,7 @@ func build_story(boxes: Array, lamps: Array) -> void:
 		var a := i*TAU/12+0.12
 		if absf(wrapf(a-RIVER_A,-PI,PI))*rr(a) < 50: continue
 		var p := road_point(a,6.0)
+		if road_dist(p.x,p.z) < 5.6: continue
 		part(boxes,p,-a,Vector3(0,0.35,0),Vector3(0.35,0.7,0.2),"eee8d8")
 		part(boxes,p,-a,Vector3(0,0.78,0),Vector3(0.37,0.18,0.22),"d9a53f")
 		sign_at(p+Vector3.UP*1.25,"KM %d" % (12-i))
@@ -282,6 +291,7 @@ func build_story(boxes: Array, lamps: Array) -> void:
 		var a := 0.07+i*TAU/48
 		if absf(wrapf(a-RIVER_A,-PI,PI))*rr(a) < 50 or i%8 > 2: continue
 		var p := road_point(a,-6.2)
+		if road_dist(p.x,p.z) < 5.8: continue
 		part(boxes,p,-a,Vector3(0,1.6,0),Vector3(0.07,3.2,0.07),"8a7a55")
 		part(boxes,p,-a,Vector3(0.28,2.6,0),Vector3(0.5,1.1,0.03),["c8382e","e8e2d0","e0a82e"][i%3])
 		part(lamps,p,-a,Vector3(0,3.25,0),Vector3(0.18,0.22,0.18),"ffc066")
@@ -401,7 +411,7 @@ func build_villages(boxes: Array, lamps: Array) -> void:
 		var half: int = v[1]
 		var town := half == 4
 		fountain(road_point(mid,r2(mid)+14.0-rr(mid)))
-		sign_at(road_point(mid-0.05,r2(mid)-7.0-rr(mid))+Vector3.UP*3.0,"Kota" if town else "Desa",true)
+		sign_at(road_point(mid-0.05,r2(mid-0.05)-7.5-rr(mid-0.05))+Vector3.UP*3.0,"Kota" if town else "Desa",true)
 		n += 30 if town else 14  # warga ada di warga.gd; n dijaga supaya tinggi ruko tetap
 		if town:  # deretan ruko bertingkat di belakang rumah
 			for k in range(-4,5):
@@ -424,6 +434,7 @@ func build_extras(boxes: Array, lamps: Array, small: Array) -> void:
 	for i in 96:
 		var a := i*TAU/96.0
 		var p := road_point(a,r2(a)+6.4-rr(a))
+		if road_dist(p.x,p.z) < 5.8: continue  # pertigaan: tiang tidak boleh di tengah aspal
 		part(boxes,p,-a,Vector3(0,2.1,0),Vector3(0.14,4.2,0.14),"3d3a36")
 		round_blocks.append([Vector2(p.x,p.z),0.35])
 		part(boxes,p,-a,Vector3(-0.5,4.15,0),Vector3(1.1,0.1,0.1),"3d3a36")

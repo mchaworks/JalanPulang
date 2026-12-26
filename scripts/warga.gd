@@ -206,7 +206,7 @@ func folk_places() -> void:
 			place_bike(6,-5,0.6,1); place_bike(6.4,-6.2,0.5,3)
 		elif n == 1:  # Puncak Angin
 			spot(11,-1.4,1); spot(13.4,3.0,3); spot(13.6,4.0,2,-1.2)
-			place_bike(2,-3.5,-0.7,0)
+			place_bike(2,-6.8,-0.7,0)
 		elif n == 2:  # Hutan Pinus: berkemah
 			var c := pt(9,-11.5)
 			group_talk(Vector3(c.x,hgt(c.x,c.y),c.y),3,false)

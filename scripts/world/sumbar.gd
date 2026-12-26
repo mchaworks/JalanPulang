@@ -7,6 +7,44 @@ const LAKES := [[Vector2(-190,2040),120.0,86.0],[Vector2(190,2090),95.0,74.0]]  
 const CLEAR := [Vector3(12,1598,30),Vector3(18,1650,26),Vector3(57,1578,20),Vector3(-26,1590,16),Vector3(-70,1862,17),Vector3(105,1900,23)]
 
 const MOSQUE := Vector2(105,1900)
+const NAGARI := Vector2(-85,1526)
+const RIVER_Y := 10.4
+
+# tepi danau tidak bulat sempurna: teluk dan tanjung
+static func lake_warp(n: int, a: float) -> float:
+	return 1.0+0.07*sin(3.0*a+n*2.0)+0.035*sin(5.0*a+1.3+n)+0.02*sin(9.0*a)
+
+static func lake_d(n: int, p: Vector2) -> float:
+	var v: Vector2 = p-LAKES[n][0]
+	return v.length()/lake_warp(n,v.angle())
+
+static func in_lake(p: Vector2, k := 1.22) -> bool:
+	return lake_d(0,p) < LAKES[0][1]*k or lake_d(1,p) < LAKES[1][1]*k
+
+# muka air sungai/danau di titik itu, -999 bila darat
+static func water(x: float, z: float) -> float:
+	if z < 1400.0: return -999.0
+	if x < 48.0 and x > -505.0 and absf(z-river_z(x)) < 15.0: return RIVER_Y
+	for n in 2:
+		if lake_d(n,Vector2(x,z)) < LAKES[n][1]*1.2: return LAKES[n][2]
+	return -999.0
+
+# pecah garis jadi ruas pendek (grid jalan butuh ruas < 64 m)
+static func dense(pts: Array, step := 8.0) -> PackedVector2Array:
+	var out := PackedVector2Array([pts[0]])
+	for i in pts.size()-1:
+		var n := maxi(1,int(ceil(pts[i].distance_to(pts[i+1])/step)))
+		for k in range(1,n+1): out.append(pts[i].lerp(pts[i+1],float(k)/n))
+	return out
+
+static func circle(c: Vector2, r: float, n: int) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for i in n+1: out.append(c+Vector2.from_angle((i%n)*TAU/n)*r)
+	return out
+
+static func flat(h: float, line: PackedVector2Array) -> Array:
+	var a := []; a.resize(line.size()); a.fill(h)
+	return [line,a]
 const PATHS := [Vector2(52,1575),Vector2(105,1891),Vector2(-70,1868),Vector2(-190,1912)]
 
 static func near_road(g: Node, to: Vector2) -> Vector2:
@@ -25,7 +63,7 @@ static func road_line() -> PackedVector2Array:
 	for i in range(1,141):  # kelokan patah, makin ke atas makin tinggi
 		var t := i/140.0
 		p.append(Vector2(sin(t*TAU*3.0)*110.0*sin(t*PI),lerpf(p[0].y,1500.0,t)))
-	for q in [Vector2(70,1540),Vector2(170,1610),Vector2(200,1720),Vector2(150,1830),Vector2(40,1890),Vector2(0,1990),Vector2(20,2120),Vector2(0,2190)]:
+	for q in [Vector2(70,1540),Vector2(170,1610),Vector2(200,1720),Vector2(150,1830),Vector2(40,1890),Vector2(0,1990),Vector2(20,2120),Vector2(40,2165),Vector2(96,2184)]:
 		var a := p[p.size()-1]
 		for i in range(1,10): p.append(a.lerp(q,i/9.0))
 	return p
@@ -40,20 +78,26 @@ static func side_roads() -> Array:
 	var low := PackedVector2Array(); var lh := []
 	for i in 51:
 		var x := lerpf(-260.0,kaki,i/50.0); low.append(Vector2(x,river_z(x)-22.0)); lh.append(13.0)
-	var out := [[down,dh],[low,lh]]
-	for n in 2:  # jalan tepi danau, sisi selatan
-		var l: Array = LAKES[n]; var line := PackedVector2Array([[Vector2(0,1990),Vector2(20,2120)][n]]); var hs := [TOP]
-		var awal: Vector2 = line[0]; var tepi: Vector2 = l[0]+Vector2(-1.0 if n == 1 else 1.0,0)*l[1]*1.4
-		for k in range(1,6): line.append(awal.lerp(tepi,k/6.0)); hs.append(TOP)  # sambungan dipecah, jangan satu ruas panjang
-		for i in 41:
-			var a := lerpf(TAU,PI,i/40.0) if n == 0 else lerpf(PI,TAU,i/40.0)
-			line.append(l[0]+Vector2(cos(a),sin(a))*l[1]*1.4); hs.append(lerpf(TOP,l[2]+1.5,clampf(i/8.0,0.0,1.0)))
-		out.append([line,hs])
+	# ujung barat dasar ngarai: bundaran putar balik, bukan jalan buntu
+	low.insert(0,Vector2(-265.5,1638.0)); lh.insert(0,13.0)
+	var out := [[down,dh],[low,lh],flat(13.0,circle(Vector2(-278,1630),15.0,40))]
+	# lingkar penuh mengelilingi kedua danau
+	for l in LAKES: out.append(flat(l[2]+1.5,circle(l[0],l[1]*1.4,120)))
+	var con := dense([Vector2(8,2040),Vector2(-22,2040)]); var ch := []
+	for i in con.size(): ch.append(lerpf(TOP,LAKES[0][2]+1.5,float(i)/(con.size()-1)))
+	out.append([con,ch])
 	var tea := PackedVector2Array(); var th := []  # jalan kebun teh
 	for i in 46:
 		var x := lerpf(40.0,-330.0,i/45.0); var k := smoothstep(0.0,90.0,40.0-x)
 		tea.append(Vector2(x,lerpf(1890.0,1840.0+8.0*sin(x/60.0),k))); th.append(TOP)
+	# diteruskan sampai lingkar Danau Ateh supaya jadi rute keliling
+	var more := dense([tea[tea.size()-1],Vector2(-350,1858),Vector2(-348,1890),LAKES[0][0]+Vector2.from_angle(PI*1.25)*LAKES[0][1]*1.4])
+	for i in range(1,more.size()):
+		tea.append(more[i]); th.append(lerpf(TOP,LAKES[0][2]+1.5,float(i)/(more.size()-1)))
 	out.append([tea,th])
+	# Nagari Gadang: jalan masuk dan lingkar alun-alun
+	out.append(flat(TOP,dense([Vector2(0,1500),Vector2(-30,1497),NAGARI+Vector2.from_angle(-PI/4)*30.0])))
+	out.append(flat(TOP,circle(NAGARI,30.0,48)))
 	return out
 
 static func in_mosque(p: Vector3) -> bool:
@@ -73,39 +117,36 @@ static func height(t: Node, x: float, z: float, core: float) -> float:
 	var floor_y: float = 12.0-3.0*(1.0-smoothstep(5.0,11.0,absf(z-river_z(x))))  # alur Batang Sianok
 	h = lerpf(h,floor_y+t.noise(x/7,z/19)*(9.0 if c < 0.97 else 0.4),c)  # tebing beralur
 	for l in LAKES:
-		var d: float = Vector2(x,z).distance_to(l[0])
-		h = lerpf(l[2]-9.0,h,smoothstep(l[1]*0.75,l[1]*1.35,d))
+		var d: float = lake_d(LAKES.find(l),Vector2(x,z))
+		h = lerpf(l[2]-9.0,h,smoothstep(l[1]*0.7,l[1]*1.25,d))
 	var w := smoothstep(960.0,1150.0,z)*(1.0-smoothstep(430.0,520.0,absf(x)))
 	h = lerpf(core,h,w)
 	var road: Vector2 = t.road_info(x,z)
 	var out := lerpf(road.y,h,smoothstep(15.0,46.0,road.x))
-	var flat := (1.0-smoothstep(16.0,32.0,Vector2(x,z).distance_to(MOSQUE)))*smoothstep(6.0,12.0,road.x)
-	return lerpf(out,TOP,flat)  # lahan masjid rata
+	var pad := (1.0-smoothstep(16.0,32.0,Vector2(x,z).distance_to(MOSQUE)))*smoothstep(6.0,12.0,road.x)
+	pad = maxf(pad,(1.0-smoothstep(58.0,76.0,Vector2(x,z).distance_to(NAGARI)))*smoothstep(8.0,24.0,road.x))
+	out = lerpf(out,TOP,pad)  # lahan masjid dan nagari rata
+	if c > 0.5:  # palung sungai digali terakhir: jalan di sebelahnya tidak boleh menimbun air
+		out = minf(out,lerpf(8.6,out,smoothstep(10.0,19.0,absf(z-river_z(x)))))
+	return out
 
 static func color(t: Node, x: float, z: float, y: float, steep: float) -> Color:
 	if canyon(x,z) > 0.02:
-		if absf(z-river_z(x)) < 9.0: return Color("6f7a68")
+		if absf(z-river_z(x)) < 16.0 and y < 12.5: return Color("8a7f62")
 		if y < 16.0: return Color("5f8f22") if int(floorf(x/14)+floorf(z/11))%2 == 0 else Color("c4b23e")  # sawah petak
+	for l in LAKES:
+		if y < l[2]+0.9 and lake_d(LAKES.find(l),Vector2(x,z)) < l[1]*1.35: return Color("c2ad7a") if y > l[2]-1.0 else Color("5a5140")
 	if steep > 0.3: return Color("7f6a48").darkened(0.35*absf(sin(y*0.4+t.noise(x/9,z/9)*3.0))).lerp(Color("2f4a22"),clampf(t.noise(x/13,y/9)*2.4-0.9,0.0,1.0))  # cadas berlumut
 	return Color("4a7a2a").lerp(Color("71902f"),t.noise(x/40,z/40))
 
 static func build(g: Node) -> void:
-	for l in LAKES:
-		var disc := CylinderMesh.new(); disc.top_radius = l[1]*1.2; disc.bottom_radius = disc.top_radius; disc.height = 0.1
-		var m: StandardMaterial3D = g.mat(Color("2b6478")); m.roughness = 0.12; m.metallic = 0.3
-		g.inst(disc,m).position = Vector3(l[0].x,l[2],l[0].y)
-	var river := PlaneMesh.new(); river.size = Vector2(12,16)
-	for i in 58:
-		var x := -440.0+i*9.0
-		var o: MeshInstance3D = g.inst(river,g.mat(Color("5d8a8c")))
-		o.position = Vector3(x,10.2,river_z(x)); o.rotation.y = -atan((river_z(x+2)-river_z(x-2))/4.0)
 	var meshes := [g.pine(0),g.pine(2),g.broad(0),g.broad(2),g.palm(0),g.bush(0),g.palm(1),g.tuft(12,0.7,0.6,0.07,"5f8a22","e0c94f",0.3)]
 	meshes[4] = oil_palm()
 	var cells := {}
 	var trails := PATHS.map(func(p): return [near_road(g,p),p])
 	var put := func(kind: int, x: float, z: float, s: float):
 		var at := Vector2(x,z)
-		if CLEAR.any(func(q): return at.distance_to(Vector2(q.x,q.y)) < q.z) or g.road_dist(x,z) < 9.0 or trails.any(func(s): return at.distance_to(Geometry2D.get_closest_point_to_segment(at,s[0],s[1])) < 4.0) or LAKES.any(func(l): return at.distance_to(l[0]) < l[1]*1.22): return
+		if CLEAR.any(func(q): return at.distance_to(Vector2(q.x,q.y)) < q.z) or g.road_dist(x,z) < 9.0 or trails.any(func(s): return at.distance_to(Geometry2D.get_closest_point_to_segment(at,s[0],s[1])) < 4.0) or in_lake(at,1.25) or at.distance_to(NAGARI) < 66.0: return
 		var key := Vector3i(floori(x/150),floori(z/150),kind)
 		if not cells.has(key): cells[key] = []
 		cells[key].append(Transform3D(Basis(Vector3.UP,g.hash2(x,z)*TAU).scaled(Vector3.ONE*s),Vector3(x,g.footing(x,z,s*0.4)-0.15,z)))
@@ -125,7 +166,7 @@ static func build(g: Node) -> void:
 	for i in 150:  # rumpun padi di dasar ngarai
 		for j in 14:
 			var x: float = -440.0+i*3.5+g.hash2(i,j)*2.0; var side := -1.0 if j < 7 else 1.0
-			var z: float = river_z(x)+side*(11.0+(j%7)*4.0)
+			var z: float = river_z(x)+side*(16.0+(j%7)*4.0)
 			if canyon(x,z) > 0.9 and int(floorf(x/14)+floorf(z/11))%3 != 0: put.call(7,x,z,1.0+g.hash2(j,i)*0.5)
 	g.tree_cells(cells,func(key): return meshes[key.z],"detail")
 	g.sign_at(Vector3(12,g.hgt(12,1500)+3.0,1500),"Ngarai Sianok")
@@ -169,7 +210,7 @@ static func tea_field(g: Node, trails: Array) -> void:
 				var z := 1800.0+r*2.8+9.0*sin(x/47.0)+4.0*sin(x/19.0)
 				var z2 := 1800.0+r*2.8+9.0*sin((x+1.75)/47.0)+4.0*sin((x+1.75)/19.0)
 				var at := Vector2(x,z)
-				if z > 1985.0 or g.road_dist(x,z) < 8.0 or canyon(x,z) > 0.02 or at.distance_to(MOSQUE) < 22.0 or at.distance_to(Vector2(-70,1862)) < 18.0 or LAKES.any(func(l): return at.distance_to(l[0]) < l[1]*1.22): continue
+				if z > 1985.0 or g.road_dist(x,z) < 8.0 or canyon(x,z) > 0.02 or at.distance_to(MOSQUE) < 22.0 or at.distance_to(Vector2(-70,1862)) < 18.0 or in_lake(at,1.25): continue
 				var end := Vector2(x+1.75,z2)
 				if trails.any(func(s): return [at,(at+end)*0.5,end].any(func(p): return p.distance_to(Geometry2D.get_closest_point_to_segment(p,s[0],s[1])) < 3.4)): continue  # jalan setapak bersih
 				built[Vector2i(cx*40+i,r)] = [Vector3(x,g.hgt(x,z)-0.1,z),Vector3(x+1.75,g.hgt(x+1.75,z2)-0.1,z2)]

@@ -5,7 +5,12 @@ var stick_id := -1; var touches := {}
 var press := {}  # animasi tekan tiap tombol, 0..1
 var redraw_t := 0.0; var idle := 0.0; var calm := 1.0; var shown_speed := 0.0
 const ICONS := ["pause","cam","wx","room"]
-const MAP_K := 0.042
+const Sumbar := preload("res://scripts/world/sumbar.gd")
+const MAP_R := 48.0
+const MAP_MID := Vector2(0,600)  # tengah seluruh peta, termasuk Ranah Minang
+const BESAR := ["Danau Ranau","Kota Lama","Pantai Senja","Ngarai Sianok","Danau Kembar","Bukit Bintang","Nagari Gadang"]
+var map_k := 0.3; var follow := true
+var road_cells := {}; var waters: Array = []; var canyon := PackedVector2Array(); var river := PackedVector2Array()
 const Nav := preload("res://scripts/nav.gd")
 const PEDALS := ["gas","rem","blk","angkat"]
 var dest := -1; var map_roads: Array = []
@@ -17,7 +22,7 @@ func _ready() -> void:
 func buttons() -> Dictionary:
 	var s := size; var b := {}
 	for i in ICONS.size(): b[ICONS[i]] = Rect2(12+i*52,10,44,44)
-	b["map"] = Rect2(s.x-94,10,84,84)
+	b["map"] = Rect2(s.x-58-MAP_R,56-MAP_R,MAP_R*2,MAP_R*2)
 	var k_s: float = game.btn_scale
 	var put := func(x: float, y: float, w: float, h: float) -> Rect2:  # x, y diukur dari pojok kanan bawah
 		var r := Rect2(s.x-x*k_s,s.y-y*k_s,w*k_s,h*k_s)
@@ -130,10 +135,15 @@ func places() -> Array:
 		["Desa Sukamaju",on_road(0.15,game.r2(0.15))],["Kota Lama",on_road(0.95,game.r2(0.95))],["Pantai Senja",on_road(game.SEA_A,game.r2(game.SEA_A))]]
 	for zone in game.ZONES: list.append([zone[0],zone[1]])
 	list.append(["Ngarai Sianok",Vector2(40,1520)]); list.append(["Danau Kembar",Vector2(0,1990)]); list.append(["Masjid",Vector2(105,1888)]); list.append(["Kebun Teh",Vector2(-120,1880)])
+	list.append(["Nagari Gadang",Vector2(-64,1505)]); list.append(["Air Terjun",Vector2(22,Sumbar.river_z(22)-21)])
+	list.append(["Lobang Jepang",Vector2(-222,Sumbar.river_z(-222)-36)]); list.append(["Camping Ngarai",Vector2(-183,Sumbar.river_z(-183)+27)])
+	list.append(["Resto Apung",Vector2(190,1960)]); list.append(["Dermaga Ateh",Vector2(-190,1906)])
 	place_list = list
 	return list
 
-func big_k() -> float: return (size.y*0.46)/1000.0*zoom
+func big_k() -> float: return size.y/3450.0*zoom
+
+func clamp_pan(p: Vector2) -> Vector2: return p.clamp(Vector2(-1150,-1050),Vector2(1150,2250))
 
 func to_screen(p: Vector2) -> Vector2: return size*0.5+(p-pan)*big_k()
 
@@ -144,12 +154,12 @@ func map_buttons() -> Dictionary:
 
 func open_map() -> void:
 	big = true; touches.clear(); stick = Vector2.ZERO; stick_id = -1; look_id = -1
-	map_fingers.clear(); zoom = 1.0; pan = Vector2.ZERO
+	map_fingers.clear(); zoom = 4.0; pan = here_2d(); follow = true  # dibuka menempel ke pemain
 
 func set_zoom(z: float, anchor: Vector2) -> void:  # titik di bawah jari tetap diam
 	var world := pan+(anchor-size*0.5)/big_k()
-	zoom = clampf(z,1.0,6.0)
-	pan = (world-(anchor-size*0.5)/big_k()).limit_length(1100.0) if zoom > 1.0 else Vector2.ZERO
+	zoom = clampf(z,1.0,12.0)
+	pan = clamp_pan(world-(anchor-size*0.5)/big_k()) if zoom > 1.0 else MAP_MID
 
 func map_down(i: int, at: Vector2) -> void:
 	if map_fingers.is_empty(): map_moved = false
@@ -162,7 +172,7 @@ func map_drag(i: int, at: Vector2) -> void:
 	var before: Vector2 = f[1]; f[1] = at
 	if at.distance_to(f[0]) > 12.0: map_moved = true
 	if map_fingers.size() == 1:
-		if map_moved and zoom > 1.0: pan = (pan-(at-before)/big_k()).limit_length(1100.0)
+		if map_moved and zoom > 1.0: follow = false; pan = clamp_pan(pan-(at-before)/big_k())
 	else:
 		for other in map_fingers:
 			if other == i: continue
@@ -181,7 +191,7 @@ func pick(at: Vector2) -> void:
 	if b["close"].has_point(at): big = false
 	elif b["in"].has_point(at): set_zoom(zoom*1.6,size*0.5)
 	elif b["out"].has_point(at): set_zoom(zoom/1.6,size*0.5)
-	elif b["me"].has_point(at): zoom = maxf(zoom,2.5); pan = here_2d()
+	elif b["me"].has_point(at): zoom = maxf(zoom,4.0); pan = here_2d(); follow = true
 	elif b["clear"].has_point(at) and dest >= 0: dest = -1; route = PackedVector2Array()
 	else:
 		var list := places(); var best := -1; var near := 34.0
@@ -217,20 +227,58 @@ func poi() -> Array:
 	list.append(["istirahat",Vector2(game.camp.x,game.camp.z)])
 	var coast: Vector2 = on_road(game.SEA_A-0.06,game.r2(game.SEA_A-0.06)+58.0)
 	list.append(["warung",coast])
-	for p in [Vector2(-37,80),game.ZONES[0][1],game.ZONES[1][1]]: list.append(["pandang",p])
+	for p in [Vector2(-37,80),game.ZONES[0][1],game.ZONES[1][1],Vector2(22,Sumbar.river_z(22)-21),Vector2(18,Sumbar.river_z(18)-70)]: list.append(["pandang",p])
+	list.append(["warung",Vector2(190,2016)]); list.append(["warung",Vector2(-75,1522)]); list.append(["warung",Vector2(-303,1634)])
+	list.append(["istirahat",Vector2(-183,Sumbar.river_z(-183)+29)]); list.append(["istirahat",Vector2(105,1885)])
 	return list
 
+func map_data() -> void:
+	if not road_cells.is_empty(): return
+	for path: PackedVector2Array in game.road_net():
+		for i in path.size()-1:
+			var key := Vector2i(((path[i]+path[i+1])*0.005).floor())  # petak 100 m
+			if not road_cells.has(key): road_cells[key] = PackedVector2Array()
+			road_cells[key].append(path[i]); road_cells[key].append(path[i+1])
+	waters = [lake_shape()]
+	for n in 2:
+		var p := PackedVector2Array()
+		for i in 60:
+			var a := i*TAU/60.0
+			p.append(Sumbar.LAKES[n][0]+Vector2.from_angle(a)*Sumbar.LAKES[n][1]*1.1*Sumbar.lake_warp(n,a))
+		waters.append(p)
+	var low := PackedVector2Array()
+	for i in 62:
+		var x := -505.0+i*10.0
+		canyon.append(Vector2(x,Sumbar.river_z(x)-52.0)); low.append(Vector2(x,Sumbar.river_z(x)+52.0))
+		if x <= 60.0: river.append(Vector2(x,Sumbar.river_z(x)))
+	low.reverse(); canyon.append_array(low)
+
+# potong ruas ke lingkaran peta kecil
+func clip_round(a: Vector2, b: Vector2, c: Vector2, r: float) -> PackedVector2Array:
+	var d := b-a; var f := a-c
+	var qa := d.dot(d); var qb := 2.0*f.dot(d); var disc := qb*qb-4.0*qa*(f.dot(f)-r*r)
+	if disc <= 0.0 or qa <= 0.0: return PackedVector2Array()
+	var t0 := maxf((-qb-sqrt(disc))/(2.0*qa),0.0); var t1 := minf((-qb+sqrt(disc))/(2.0*qa),1.0)
+	return PackedVector2Array([a+d*t0,a+d*t1]) if t0 < t1 else PackedVector2Array()
+
+func fill(poly: PackedVector2Array, circle: PackedVector2Array, c: Color) -> void:
+	for p in Geometry2D.intersect_polygons(poly,circle):
+		if not Geometry2D.triangulate_polygon(p).is_empty(): draw_colored_polygon(p,c)
+
 func draw_big() -> void:
+	map_data()
 	draw_rect(Rect2(Vector2.ZERO,size),Color(0.08,0.06,0.04,0.95))
 	var k := big_k(); var xf := Transform2D(0.0,Vector2(k,k),0.0,size*0.5-pan*k)
-	draw_colored_polygon(xf*lake_shape(),Color(0.3,0.55,0.7))
+	draw_colored_polygon(xf*canyon,Color(0.42,0.34,0.22,0.75))
+	draw_polyline(xf*river,Color(0.4,0.68,0.75),maxf(2.0,22.0*k),true)
+	for w in waters: draw_colored_polygon(xf*w,Color(0.3,0.55,0.7))
 	for zone in game.ZONES:
 		draw_circle(to_screen(zone[1]),zone[4]*k*0.6,Color(0.45,0.55,0.25,0.4))
 	for path in game.road_net():
 		draw_polyline(xf*path,Color(Ui.PAPER,0.8),clampf(2.0*sqrt(zoom),2.0,5.0),true)
 	if route.size() > 1: draw_polyline(xf*route,Ui.BRICK,clampf(3.5*sqrt(zoom),3.5,7.0),true)
 	for m in poi():
-		if m[0] == "warung" and zoom < 1.5: continue  # baru tampil saat diperbesar
+		if m[0] == "warung" and zoom < 3.0: continue  # baru tampil saat diperbesar
 		var off := Vector2(13,6) if m[0] == "pandang" else Vector2.ZERO  # jangan tertutup titik tujuan
 		mark(m[0],to_screen(m[1])+off,clampf(4.0+zoom,5.0,9.0))
 	for n in game.mates.values():
@@ -240,7 +288,7 @@ func draw_big() -> void:
 	for i in list.size():
 		var p := to_screen(list[i][1])
 		draw_circle(p,6,Ui.BRICK if i == dest else Ui.GOLD)
-		text(list[i][0],p+Vector2(0,-14),Ui.PAPER,12)
+		if zoom >= 2.5 or i == dest or list[i][0] in BESAR: text(list[i][0],p+Vector2(0,-14),Ui.PAPER,12)
 	var at := to_screen(here_2d()); var h := heading()
 	var f := Vector2(sin(h),cos(h)); var side := Vector2(-f.y,f.x)
 	draw_colored_polygon(PackedVector2Array([at+f*11,at-f*6+side*7,at-f*6-side*7]),Color("6fb1ff"))
@@ -275,6 +323,8 @@ func _process(d: float) -> void:
 		press[k] = move_toward(press.get(k,0.0),1.0 if held(k) else 0.0,d*9.0)
 	shown_speed = lerpf(shown_speed,game.vel.length()*3.6,1.0-exp(-10.0*d))
 	idle += d
+	if big and follow and map_fingers.is_empty() and zoom > 1.0: pan = here_2d()
+	map_k = lerpf(map_k,lerpf(0.34,0.2,clampf(game.vel.length()/22.0,0.0,1.0)),1.0-exp(-2.0*d))  # makin kencang, makin luas
 	var pos_now: Vector3 = game.ppos if game.foot else game.pos
 	var found := ""
 	for place in places():
@@ -368,32 +418,50 @@ func draw_speedo() -> void:
 	draw_arc(c+Vector2(0,12),48,PI*1.08,PI*1.92,32,Color(1,1,1,0.18),2,true)
 	draw_arc(c+Vector2(0,12),48,PI*1.08,PI*(1.08+0.84*f),32,Ui.BRICK if f > 0.84 else Ui.GOLD,3,true)
 
+# peta kecil: utara di atas, pemain selalu di tengah, dunia yang bergeser
 func draw_map() -> void:
-	var m := Vector2(size.x-52,52); var k := MAP_K; var a := 0.35+0.65*calm
-	glass(m,42,0.0,a)
-	draw_colored_polygon(Transform2D(0.0,Vector2(k,k),0.0,m)*lake_shape(),Color(0.45,0.68,0.8,a))
-	if map_roads.is_empty():
-		for path in game.road_net():
-			var line := PackedVector2Array()
-			for i in range(0,path.size(),4): line.append(path[i]*k)
-			line.append(path[path.size()-1]*k)
-			map_roads.append(line)
-	draw_set_transform(m)
-	for line in map_roads: draw_polyline(line,Color(Ui.PAPER,0.8*a),1.2,true)
-	draw_set_transform(Vector2.ZERO)
-	for n in game.mates.values(): draw_circle(m+Vector2(n["bike"].position.x,n["bike"].position.z)*k,3.5,Color("6fb1ff"))
-	var here: Vector3 = game.ppos if game.foot else game.pos
-	var at := m+Vector2(here.x,here.z)*k
-	var h: float = game.pyaw if game.foot else game.yaw
+	map_data()
+	var m: Vector2 = buttons()["map"].get_center(); var k := map_k; var a := 0.35+0.65*calm
+	var here := here_2d(); var reach := MAP_R/k
+	glass(m,MAP_R,0.0,a)
+	var circle := PackedVector2Array()
+	for i in 40: circle.append(m+Vector2.from_angle(i*TAU/40.0)*(MAP_R-2.0))
+	var xf := Transform2D(0.0,Vector2(k,k),0.0,m-here*k)
+	if here.y > 1200.0: fill(xf*canyon,circle,Color(0.45,0.36,0.22,0.7*a))
+	for w in waters: fill(xf*w,circle,Color(0.4,0.66,0.82,a))
+	var lines := PackedVector2Array()
+	for i in river.size()-1: lines.append_array(clip_round(xf*river[i],xf*river[i+1],m,MAP_R-4.0))
+	if lines.size() > 1: draw_multiline(lines,Color(0.45,0.75,0.82,a),maxf(3.0,18.0*k))
+	lines = PackedVector2Array()
+	var lo := Vector2i(((here-Vector2.ONE*(reach+100.0))*0.01).floor()); var hi := Vector2i(((here+Vector2.ONE*reach)*0.01).floor())
+	for x in range(lo.x,hi.x+1):
+		for y in range(lo.y,hi.y+1):
+			var seg: PackedVector2Array = road_cells.get(Vector2i(x,y),PackedVector2Array())
+			for i in range(0,seg.size(),2): lines.append_array(clip_round(xf*seg[i],xf*seg[i+1],m,MAP_R-2.0))
+	if lines.size() > 1: draw_multiline(lines,Color(Ui.PAPER,0.95*a),2.6)
+	if dest >= 0 and route.size() > 1:
+		var way := PackedVector2Array()
+		for i in route.size()-1: way.append_array(clip_round(xf*route[i],xf*route[i+1],m,MAP_R-2.0))
+		if way.size() > 1: draw_multiline(way,Color(Ui.GOLD,a),3.2)
+	for p in poi():
+		var q: Vector2 = xf*p[1]
+		if q.distance_to(m) < MAP_R-8.0: mark(p[0],q,4.0)
+	for p in places():
+		var q: Vector2 = xf*p[1]
+		if q.distance_to(m) < MAP_R-6.0: draw_circle(q,2.6,Color(Ui.GOLD,a))
+	for n in game.mates.values():
+		var q: Vector2 = xf*Vector2(n["bike"].position.x,n["bike"].position.z)
+		draw_circle(m+(q-m).limit_length(MAP_R-4.0),3.5,Color("6fb1ff"))
+	var h := heading()
 	var f := Vector2(sin(h),cos(h)); var side := Vector2(-f.y,f.x)
-	draw_colored_polygon(PackedVector2Array([at+f*6,at-f*3+side*3.5,at-f*3-side*3.5]),Ui.GOLD)
+	draw_colored_polygon(PackedVector2Array([m+f*9,m-f*5+side*5.5,m-f*2,m-f*5-side*5.5]),Color("6fb1ff"))
+	text("U",m+Vector2(0,-MAP_R+8.0),Color(Ui.PAPER,a),10)
 	if dest >= 0:
-		var list := places()
-		var goal: Vector2 = list[dest][1]
-		if route.size() > 1: draw_polyline(Transform2D(0.0,Vector2(k,k),0.0,m)*route,Color(Ui.GOLD,0.8*a),1.6,true)
-		draw_circle(m+goal*k,4,Ui.BRICK); draw_arc(m+goal*k,4,0,TAU,12,Ui.PAPER,1.0,true)
+		var goal: Vector2 = xf*places()[dest][1]
+		var at := m+(goal-m).limit_length(MAP_R-3.0)  # di luar jangkauan: menempel di tepi sebagai penunjuk arah
+		draw_circle(at,4,Ui.BRICK); draw_arc(at,4,0,TAU,12,Ui.PAPER,1.0,true)
 		var g := guide()
-		var w: float = ThemeDB.fallback_font.get_string_size(g,HORIZONTAL_ALIGNMENT_LEFT,-1,11).x
-		var box := Rect2(size.x-w-18,m.y+47,w+14,19)
+		var wd: float = ThemeDB.fallback_font.get_string_size(g,HORIZONTAL_ALIGNMENT_LEFT,-1,11).x
+		var box := Rect2(size.x-wd-18,m.y+MAP_R+5,wd+14,19)
 		draw_style_box(Ui.box(Color(Ui.GLASS,0.7),8),box)
 		text(g,box.get_center(),Ui.PAPER,11)

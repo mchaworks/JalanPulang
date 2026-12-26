@@ -48,20 +48,18 @@ static func build(g) -> void:
 			for sz in [-1.0,1.0]: add.call(box,h,0.0,Vector3(sx,1.0,sz),Vector3(0.15,2.0,0.15),"6b4a30")
 		add.call(box,h,0.0,Vector3(0,0.8,0),Vector3(2.8,0.15,2.4),"a9825a"); add.call(roof,h,0.0,Vector3(0,2.6,0),Vector3(3.6,1.1,3.0),"8a7340")
 	var br := Vector3(-160,11.0,S.river_z(-160.0))
-	for i in range(-9,10): add.call(box,br,0.0,Vector3(0,0.8-absf(i)*0.06,i*1.1),Vector3(2.2,0.15,0.9),"8a6236")
+	for i in range(-16,17): add.call(box,br,0.0,Vector3(0,1.3-absf(i)*0.02,i*1.1),Vector3(2.2,0.15,1.0),"8a6236")
+	g.decks.append([Vector2(br.x,br.z-17.6),Vector2(br.x,br.z+17.6),1.2,br.y+1.2])
 	for sx in [-1.1,1.1]:
-		add.call(box,br,0.0,Vector3(sx,1.7,0),Vector3(0.08,0.08,20),"444444")
-		for sz in [-10.0,10.0]: add.call(box,br,0.0,Vector3(sx,1.0,sz),Vector3(0.3,2.8,0.3),"5a4330")
+		add.call(box,br,0.0,Vector3(sx,1.7,0),Vector3(0.08,0.08,35),"444444")
+		for sz in [-17.5,17.5]: add.call(box,br,0.0,Vector3(sx,1.0,sz),Vector3(0.3,4.0,0.3),"5a4330")
 	# Danau Ateh: dermaga, perahu, vila, gazebo
 	var lake: Array = S.LAKES[0]; var c: Vector2 = lake[0]; var lv: float = lake[2]
-	var pier := Vector3(c.x,lv+0.4,c.y-128.0)
+	var pier := Vector3(c.x,lv+0.4,c.y-lake[1]*1.15*S.lake_warp(0,-PI/2)-4.0)
 	for i in 18:
-		add.call(box,pier,0.0,Vector3(0,0,i*2.0-6.0),Vector3(3.0,0.25,1.9),"9a7248")
-		for sx in [-1.4,1.4]: add.call(box,pier,0.0,Vector3(sx,-1.0,i*2.0-6.0),Vector3(0.25,2.4,0.25),"5a4330")
-	for i in 5:
-		var b := pier+Vector3((i%2*2-1)*(5.0+i),-0.2,8.0+i*6.0)
-		add.call(box,b,i*0.7,Vector3.ZERO,Vector3(1.4,0.5,4.2),["c0392b","2e7bc4","e0a92e","2f8a5a","e8e8e2"][i])
-		add.call(box,b,i*0.7,Vector3(0,0.3,0),Vector3(1.0,0.15,3.4),"7a5a34")
+		add.call(box,pier,0.0,Vector3(0,0,i*2.0),Vector3(3.0,0.25,2.0),"9a7248")
+		for sx in [-1.4,1.4]: add.call(box,pier,0.0,Vector3(sx,-2.0,i*2.0),Vector3(0.25,4.4,0.25),"5a4330")
+	g.decks.append([Vector2(pier.x,pier.z-1.0),Vector2(pier.x,pier.z+35.0),1.5,pier.y+0.12])
 	for i in 5:
 		var a := PI*1.18+i*0.16; var q := c+Vector2(cos(a),sin(a))*186.0
 		house.call(spot.call(q.x,q.y,4.0),atan2(c.x-q.x,c.y-q.y),7.0,5.0,"e6dcc4","2f5f66" if i%2 == 0 else "9a3b2e")
@@ -144,22 +142,36 @@ static func trails(g) -> void:
 	g.inst(st.commit(),g.mat(Color.WHITE,true))
 
 # pagar pengaman hanya di sisi jalan yang berjurang
-static func guards(g, add: Callable, box: Array) -> void:
+# tiang menapak tanah, palang miring mengikuti tanjakan, menyambung dari tiang ke tiang
+static func guards(g, _add: Callable, box: Array) -> void:
 	var lines: Array = [S.road_line()]
 	for r in S.side_roads(): lines.append(r[0])
 	for line: PackedVector2Array in lines:
-		for i in line.size()-1:
-			var d := line[i+1]-line[i]; var len_ := d.length()
-			if len_ < 0.5: continue
-			for k in int(ceil(len_/3.0)):
-				var p := line[i]+d*(k*3.0/len_)
-				for sg in [-1.0,1.0]:
+		for sg in [-1.0,1.0]:
+			var run: Array = []
+			var left := 0.0
+			for i in line.size()-1:
+				var d := line[i+1]-line[i]; var len_ := d.length()
+				if len_ < 0.05: continue
+				while left < len_:
+					var p := line[i]+d*(left/len_); left += 3.0
 					var out: Vector2 = d.orthogonal().normalized()*sg
 					var q := p+out*6.6; var far := p+out*22.0
-					if q.y < 965.0 or g.road_dist(q.x,q.y) < 5.8 or g.hgt(far.x,far.y) > g.hgt(p.x,p.y)-5.0: continue
-					var at := Vector3(q.x,g.hgt(q.x,q.y),q.y); var yaw := atan2(d.x,d.y)
-					add.call(box,at,yaw,Vector3(0,0.5,0),Vector3(0.22,1.0,0.22),"e8e8e2")
-					add.call(box,at,yaw,Vector3(0,0.85,1.5),Vector3(0.1,0.3,3.1),"c0392b" if k%2 == 0 else "e8e8e2")
+					if q.y < 965.0 or g.road_dist(q.x,q.y) < 6.2 or S.water(q.x,q.y) > -900.0 or g.hgt(far.x,far.y) > g.hgt(p.x,p.y)-5.0:
+						rail_run(box,run); run = []
+					else: run.append(Vector3(q.x,maxf(g.hgt(q.x,q.y),g.road_info(q.x,q.y).y-0.45),q.y))
+				left -= len_
+			rail_run(box,run)
+
+static func rail_run(box: Array, run: Array) -> void:
+	if run.size() < 2: return
+	for i in run.size():
+		box.append([Transform3D(Basis.from_scale(Vector3(0.22,1.5,0.22)),run[i]+Vector3.UP*0.3),Color("e8e8e2")])
+		if i == 0: continue
+		var a: Vector3 = run[i-1]+Vector3.UP*0.85; var b: Vector3 = run[i]+Vector3.UP*0.85
+		if a.distance_to(b) > 5.0: continue
+		var turn := Basis.looking_at(b-a,Vector3.UP)
+		box.append([Transform3D(turn*Basis.from_scale(Vector3(0.1,0.28,a.distance_to(b)+0.05)),(a+b)*0.5),Color("c0392b" if i%2 == 0 else "e8e8e2")])
 
 static func mosque_detail(g, add: Callable, box: Array, dome: Array, at: Vector3) -> void:
 	var white := "f1f0e8"; var green := "1f7a55"; var gold := "d9a62e"; var stone := "cfc8b4"
