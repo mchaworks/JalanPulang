@@ -23,7 +23,7 @@ func update_camera(dt: float, at: Vector3) -> void:
 		var buzz := Time.get_ticks_msec()*0.001
 		var amp := (0.0012*smoothstep(8.0,30.0,speed)+absf(susp_v)*0.004)*shake_amt
 		cam.global_rotation = Vector3(-0.3+look.y+pit*0.7+sin(buzz*47.0)*amp, yaw+PI+look.x, lean*0.35+sin(buzz*31.0)*amp*0.6)
-	elif cam_mode == 1:
+	elif cam_mode == 1 or (foot and preload("res://scripts/world/sumbar.gd").in_mosque(ppos)):
 		cam.position = at+Vector3.UP*1.72-(Vector3.ZERO if foot else f*0.5)
 		cam.look_at(at+f*7+Vector3.UP*(1.7 if foot else 0.7))
 		cam.rotate_object_local(Vector3.RIGHT,look.y+(0.0 if foot else pit*0.7))

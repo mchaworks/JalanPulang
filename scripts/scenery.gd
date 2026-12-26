@@ -703,7 +703,7 @@ func apply_light(dt: float) -> void:
 		var p := Vector2(cam.position.x,cam.position.z)
 		for spot in [[LAKE,260.0],[ZONES[2][1],120.0],[ZONES[0][1],160.0]]:
 			mist = maxf(mist,1.0-smoothstep(spot[1]*0.5,spot[1],p.distance_to(spot[0])))
-	fog_ctl.density(lerpf(a[6],b[6],w),mist*morning,cover,rain_mix,fog_mix,fog_extra)
+	fog_ctl.density(lerpf(a[6],b[6],w)*0.55,mist*morning,cover,rain_mix,fog_mix,fog_extra)
 	env.ambient_light_energy = lerpf(a[7],b[7],w)
 	var night := lerpf(a[8],b[8],w)
 	var lamps := maxf(night,maxf(rain_mix*0.35,fog_mix*0.5))

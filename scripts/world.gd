@@ -20,14 +20,14 @@ func quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, col: 
 func chunk_data(cx: int, cz: int) -> Dictionary:
 	var h := PackedFloat32Array(); h.resize(33*33)
 	var x0 := -1350.0+cx*225; var z0 := -1350.0+cz*225
-	if native != null: h = native.chunk_heights(x0,z0)
+	if native != null and cz < 10: h = native.chunk_heights(x0,z0)
 	else:
 		for i in 33:
 			for j in 33: h[i*33+j] = hgt_raw(x0+(i-1)*7.5,z0+(j-1)*7.5)
 	return {"near":chunk_arrays(h,x0,z0,1,6.0),"far":chunk_arrays(h,x0,z0,2,10.0)}
 
 func chunk_arrays(h: PackedFloat32Array, x0: float, z0: float, s: int, drop: float) -> Array:
-	if native != null:
+	if native != null and z0 < 900.0:
 		var m: Array = native.chunk_arrays(h,x0,z0,s,drop)
 		var a := []; a.resize(Mesh.ARRAY_MAX)
 		a[Mesh.ARRAY_VERTEX] = m[0]; a[Mesh.ARRAY_NORMAL] = m[1]; a[Mesh.ARRAY_COLOR] = m[2]; a[Mesh.ARRAY_INDEX] = m[3]
@@ -50,6 +50,7 @@ func chunk_arrays(h: PackedFloat32Array, x0: float, z0: float, s: int, drop: flo
 			if s == 1 and road_dist(x,z) < 12: y -= 0.4  # tanah tidak menembus aspal
 			# versi jauh diturunkan dekat jalan supaya tidak menembus aspal
 			if s > 1 and road_dist(x,z) < 22: y -= 1.0
+			if z > 1150.0 and absf(x) <= 450.0: c = Sumbar.color(self,x,z,y,1.0-normal.y)
 			v.append(Vector3(x,y,z)); nm.append(normal); col.append(c.darkened(noise(x/11,z/11)*0.16))
 	for i in n-1:
 		for j in n-1:
@@ -102,6 +103,8 @@ func build_terrain() -> void:
 	for cx in 12:
 		for cz in 12:
 			chunk_queue.append(Vector2i(cx,cz))
+	for cx in range(4,8):  # perluasan utara
+		for cz in range(12,16): chunk_queue.append(Vector2i(cx,cz))
 	chunk_queue.sort_custom(func(a, b): return chunk_dist(a) < chunk_dist(b))
 	while not chunk_queue.is_empty() and chunk_dist(chunk_queue[0]) < 230:
 		var c: Vector2i = chunk_queue.pop_front()
@@ -435,6 +438,8 @@ func build_vegetation() -> void:
 	tree_cells(cells,func(key): return cheap[key.z/3],"trees_far")
 	await call("build_undergrowth")
 	if get("stats") != null: call("apply_quality",get("level"))
+	Sumbar.build(self)
+	preload("res://scripts/world/sumbar_props.gd").build(self)
 	gen_veg = 1.0
 
 func tree_cells(cells: Dictionary, mesh_for: Callable, group: String) -> void:
@@ -464,7 +469,7 @@ func grass_list(k: Vector2i, count: int) -> Array:
 		for b in count:
 			var gx := k.x*16+a*gap+hash2(k.x*20+a,k.y*20+b)*gap; var gz := k.y*16+b*gap+hash2(k.y*20+b,k.x*20+a)*gap
 			var p := Vector2(gx,gz)
-			if road_dist(gx,gz) <= 6.5 or lake_d(p) <= 62 or ranau_paved(p) or paved(p) or (river and on_river(gx,gz)) or at_sea(gx,gz,12.0): continue
+			if road_dist(gx,gz) <= 6.5 or lake_d(p) <= 62 or ranau_paved(p) or paved(p) or (river and on_river(gx,gz)) or at_sea(gx,gz,12.0) or (absf(gx-105.0) < 10.0 and absf(gz-1899.0) < 10.0): continue
 			if near.any(func(s): return s["kind"] != "pole" and s["p"].distance_to(p) < (9.5 if s["kind"] == "spbu" else 4.0)): continue
 			list.append(Transform3D(Basis(Vector3.UP,hash2(a,b)*6),Vector3(gx,hgt(gx,gz),gz)))
 	return list

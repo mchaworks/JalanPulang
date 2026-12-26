@@ -10,7 +10,7 @@ func _ready() -> void:
 	var s := Sky.new(); s.sky_material = sky
 	s.radiance_size = Sky.RADIANCE_SIZE_32
 	env.background_mode = Environment.BG_SKY; env.sky = s  # kabut diatur fog_controller
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY; env.tonemap_mode = Environment.TONE_MAPPER_FILMIC; env.tonemap_exposure = 0.85; env.ambient_light_energy = 0.6
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY; env.tonemap_mode = Environment.TONE_MAPPER_FILMIC; env.tonemap_exposure = 0.85; env.adjustment_enabled = true; env.adjustment_saturation = 1.18; env.adjustment_contrast = 1.07; env.ambient_light_energy = 0.6
 	var we := WorldEnvironment.new(); we.environment = env; add_child(we)
 	sun.rotation_degrees = Vector3(-28,35,0); sun.shadow_enabled = true; sun.light_color = Color("ffe2ae")
 	sun.directional_shadow_max_distance = 40; add_child(sun)

@@ -139,7 +139,7 @@ func local_of(s: Dictionary, p: Vector2) -> Vector2:
 	return Vector2(d.x*cos(h)-d.y*sin(h),d.x*sin(h)+d.y*cos(h))
 
 func reserved(x: float, z: float, margin: float) -> bool:  # area tanpa pohon/rumput
-	if on_river(x,z): return true
+	if on_river(x,z) or (absf(x-105.0) < 10.0 and absf(z-1899.0) < 10.0): return true  # lantai masjid bersih
 	for s in near_sites(x,z):
 		var r: float = 0.0 if s["kind"] == "pole" else 9.0 if s["kind"] == "spbu" else 3.5
 		if r > 0 and s["p"].distance_to(Vector2(x,z)) < r+margin: return true
@@ -248,7 +248,7 @@ func mesh_vertex(i: int, j: int) -> float:
 
 func mesh_height(x: float, z: float) -> float:
 	var gx: float = (x-MESH_X0)/MESH_STEP; var gz: float = (z-MESH_X0)/MESH_STEP
-	if gx < 0.0 or gz < 0.0 or gx >= 360.0 or gz >= 360.0: return hgt_raw(x,z)
+	if gx < 0.0 or gz < 0.0 or gx >= 360.0 or gz >= 480.0: return hgt_raw(x,z)
 	var i := int(gx); var j := int(gz)
 	var u: float = gx-i; var v: float = gz-j
 	if u+v <= 1.0:
@@ -266,7 +266,13 @@ func hgt(x: float, z: float) -> float:
 func footing(x: float, z: float, r: float) -> float:
 	return minf(hgt(x,z),minf(minf(hgt(x-r,z),hgt(x+r,z)),minf(hgt(x,z-r),hgt(x,z+r))))
 
+const Sumbar := preload("res://scripts/world/sumbar.gd")
+
 func hgt_raw(x: float, z: float) -> float:
+	var h := hgt_core(x,z)
+	return Sumbar.height(self,x,z,h) if Sumbar.covers(x,z) else h
+
+func hgt_core(x: float, z: float) -> float:
 	if native != null: return native.hgt_raw(x,z)
 	var r := Vector2(x,z).length(); var a := atan2(z,x)
 	var h := noise(x/130,z/130)*3+noise(x/23,z/23)*0.6-0.5+smoothstep(1040.0,1330.0,r)*(130+noise(x/170,z/170)*260)
@@ -380,6 +386,29 @@ func build_branches() -> void:
 				var key := c+Vector2i(dx,dz)
 				if not branch_grid.has(key): branch_grid[key] = []
 				branch_grid[key].append([link[i],link[i+1],hs[i],hs[i+1]])
+	for r in Sumbar.side_roads():
+		var sline: PackedVector2Array = r[0]; var heights: Array = r[1]
+		branches.append(sline)
+		for k in sline.size()-1:
+			var cell := Vector2i(floori(sline[k].x/64),floori(sline[k].y/64))
+			for dx in range(-1,2):
+				for dz in range(-1,2):
+					var key := cell+Vector2i(dx,dz)
+					if not branch_grid.has(key): branch_grid[key] = []
+					branch_grid[key].append([sline[k],sline[k+1],heights[k],heights[k+1]])
+	var up: PackedVector2Array = Sumbar.road_line()  # jalan ke Ranah Minang
+	var base_y: float = ry(PI/2.0); var climbed := 0.0
+	branches.append(up)
+	for i in up.size()-1:
+		var y0: float = lerpf(base_y,Sumbar.TOP,smoothstep(0.0,1.0,clampf(climbed/900.0,0.0,1.0)))
+		climbed += up[i].distance_to(up[i+1])
+		var y1: float = lerpf(base_y,Sumbar.TOP,smoothstep(0.0,1.0,clampf(climbed/900.0,0.0,1.0)))
+		var c := Vector2i(floori(up[i].x/64),floori(up[i].y/64))
+		for dx in range(-1,2):
+			for dz in range(-1,2):
+				var key := c+Vector2i(dx,dz)
+				if not branch_grid.has(key): branch_grid[key] = []
+				branch_grid[key].append([up[i],up[i+1],y0,y1])
 	setup_native()
 
 func branch_dist(p: Vector2) -> float:

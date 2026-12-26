@@ -98,7 +98,8 @@ func drive(dt: float) -> void:
 	suspension(dt,(vf-vf_before)/maxf(dt,0.001),off_k,absf(vf))
 
 func blocked_at(n: Vector2, from: Vector2) -> bool:
-	if n.length() > 1150 or (solid(n) and not solid(from)): return true
+	if absf(n.x-105.0) < 9.5 and absf(n.y-1899.0) < 9.0: return true  # motor berhenti di luar masjid
+	if (n.length() > 1150 and not (n.y > 0.0 and n.y < 2215.0 and absf(n.x) < 430.0)) or (solid(n) and not solid(from)): return true
 	var depth := depth_at(n.x,n.y)
 	if depth > 1.1 and depth > depth_at(from.x,from.y): return true
 	var c := Vector2i(floori(n.x/4),floori(n.y/4))

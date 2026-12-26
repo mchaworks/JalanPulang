@@ -129,6 +129,7 @@ func places() -> Array:
 	var list := [["Danau Ranau",Vector2(game.camp.x,game.camp.z)],["SPBU Simpang",on_road(game.SPBU_A,game.rr(game.SPBU_A))],
 		["Desa Sukamaju",on_road(0.15,game.r2(0.15))],["Kota Lama",on_road(0.95,game.r2(0.95))],["Pantai Senja",on_road(game.SEA_A,game.r2(game.SEA_A))]]
 	for zone in game.ZONES: list.append([zone[0],zone[1]])
+	list.append(["Ngarai Sianok",Vector2(40,1520)]); list.append(["Danau Kembar",Vector2(0,1990)]); list.append(["Masjid",Vector2(105,1888)]); list.append(["Kebun Teh",Vector2(-120,1880)])
 	place_list = list
 	return list
 
