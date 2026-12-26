@@ -4,8 +4,8 @@ const Shell := preload("res://scripts/ui/shell.gd")
 # skala 3D, bayangan, jarak pandang, radius rumput, kepadatan rumput, pohon detail, pohon jauh,
 # LOD tanah, hiasan, tetes hujan, batas fps, kabut tambahan
 const QUALITY := [
-	[0.75,18.0,900.0,2,9,140.0,450.0,260.0,350.0,150,30,0.001],
-	[0.8,25.0,1500.0,2,12,180.0,600.0,350.0,500.0,220,60,0.0004],
+	[0.75,18.0,1500.0,2,9,140.0,450.0,260.0,350.0,150,30,0.001],
+	[0.8,25.0,1800.0,2,12,180.0,600.0,350.0,500.0,220,60,0.0004],
 	[1.0,40.0,2500.0,3,18,280.0,1000.0,500.0,900.0,400,60,0.0],
 	[1.0,60.0,3000.0,4,20,340.0,1200.0,600.0,1100.0,500,60,0.0]]
 var spike_now := 0.0; var spike_show := 0.0; var spike_t := 0.0

@@ -187,14 +187,6 @@ func side_at(p: PackedVector2Array, i: int) -> Vector2:
 	var d := (b-a).normalized()
 	return Vector2(-d.y,d.x)
 
-func crosses_other(grid: Dictionary, id: int, p: Vector2, jarak := 5.7) -> bool:
-	var c := Vector2i(floori(p.x/16),floori(p.y/16))
-	for i in range(-1,2):
-		for j in range(-1,2):
-			for s in grid.get(c+Vector2i(i,j),[]):
-				if s[0] != id and Geometry2D.get_closest_point_to_segment(p,s[1],s[2]).distance_to(p) < jarak: return true
-	return false
-
 # 0 aspal baru, 1 aspal lama, 2 tambalan, 3 retak, 4 beton, 5 tanah, 6 jalan desa (basah diatur cuaca)
 const HALF := [5.6,5.4,5.2,5.0,4.6,3.4,4.8]
 const SURFACE := ["45474f","68665f","57574f","5e5d59","9a968c","8a6a48","62605a"]
@@ -210,68 +202,117 @@ func road_type(id: int, p: Vector2) -> int:
 	var n := noise(p.x/110.0+31.0,p.y/110.0)
 	return 0 if n < 0.45 else 1 if n < 0.6 else 2 if n < 0.75 else 3
 
+# Potong-memotong jalan: tiap titik tanah cuma dimiliki satu permukaan, jadi tidak ada yang tumpang tindih.
+# ruas = [id, a, b, samping a, samping b, setengah lebar, prioritas, jenis]
+const LAPIS_ASPAL := 0  # dipotong aspal yang prioritasnya lebih tinggi
+const LAPIS_BAHU := 1   # dipotong semua aspal lain, dan bahu yang lebih tinggi
+const LAPIS_LERENG := 2 # dipotong aspal+bahu lain, dan lereng yang lebih tinggi
+const LAPIS_MARKA := 3  # hilang di setiap persimpangan
+
+func road_quad(r: Array, e0: float, e1: float) -> PackedVector2Array:
+	return PackedVector2Array([r[1]+r[3]*e0,r[2]+r[4]*e0,r[2]+r[4]*e1,r[1]+r[3]*e1])
+
+func road_cutters(r: Array, near: Array, lapis: int) -> Array:
+	var out := []
+	for o in near:
+		var atas: bool = o[6] > r[6]
+		var half: float = -1.0
+		if lapis == LAPIS_ASPAL:
+			if atas: half = o[5]
+		elif lapis == LAPIS_MARKA: half = o[5]
+		elif lapis == LAPIS_BAHU: half = o[5]+1.1 if atas else o[5]
+		else: half = o[5]+2.2 if atas else o[5]+1.1
+		if half > 0.0: out.append(road_quad(o,-half,half))
+	return out
+
+# strip dari geser e0 ke e1 (meter dari as jalan), tinggi turun dari lift0 ke lift1
+func road_piece(st: SurfaceTool, r: Array, e0: float, e1: float, lift0: float, lift1: float, col: Color, cutters: Array) -> void:
+	var pieces: Array = [road_quad(r,e0,e1)]
+	for c: PackedVector2Array in cutters:
+		var next: Array = []
+		for poly: PackedVector2Array in pieces:
+			for q: PackedVector2Array in Geometry2D.clip_polygons(poly,c):
+				if not Geometry2D.is_polygon_clockwise(q): next.append(q)
+		pieces = next
+		if pieces.is_empty(): return
+	var a: Vector2 = r[1]
+	var across: Vector2 = (r[2]-a).normalized().orthogonal()
+	for poly: PackedVector2Array in pieces:
+		var idx := Geometry2D.triangulate_polygon(poly)
+		for t in range(0,idx.size(),3):
+			var tri := [poly[idx[t]],poly[idx[t+1]],poly[idx[t+2]]]
+			if (tri[1]-tri[0]).cross(tri[2]-tri[0]) < 0.0: tri = [tri[0],tri[2],tri[1]]  # menghadap ke atas
+			for q: Vector2 in tri:
+				var lift := lift0
+				if lift1 != lift0:
+					var jauh := absf((q-a).dot(across))
+					lift = lerpf(lift0,lift1,clampf((jauh-absf(e0))/maxf(0.01,absf(e1)-absf(e0)),0.0,1.0))
+				st.set_color(col); st.add_vertex(road_v(q,lift))
+
 func build_road() -> void:
 	var paths := road_net()
 	var grid := {}
-	for id in paths.size():
-		var p: PackedVector2Array = paths[id]
-		for i in p.size()-1:
-			var cell := Vector2i(floori(p[i].x/16),floori(p[i].y/16))
-			if not grid.has(cell): grid[cell] = []
-			grid[cell].append([id,p[i],p[i+1]])
-	var tools := {}  # satu mesh per petak 225 m supaya bisa di-cull
+	var all := []
 	for id in paths.size():
 		var p: PackedVector2Array = paths[id]
 		var s0 := side_at(p,0)
 		for i in p.size()-1:
 			var s1 := side_at(p,i+1)
-			var a := p[i]; var b := p[i+1]
-			var key := Vector2i(floori(a.x/225),floori(a.y/225))
-			if not tools.has(key):
-				var fresh := SurfaceTool.new(); fresh.begin(Mesh.PRIMITIVE_TRIANGLES); fresh.set_normal(Vector3.UP); tools[key] = fresh
-			var st: SurfaceTool = tools[key]
-			var type := road_type(id,a)
-			var w: float = HALF[type]
-			var strip := func(e0: float, e1: float, lift: float, col: Color):
-				var lo := minf(e0,e1); var hi := maxf(e0,e1)  # urutan titik menghadap ke atas
-				quad(st,road_v(a+s0*hi,lift),road_v(a+s0*lo,lift),road_v(b+s1*hi,lift),road_v(b+s1*lo,lift),col)
-			var base := Color(SURFACE[type]).darkened(hash2(i,id)*0.07)
-			strip.call(-w,0.0,0.0,base); strip.call(0.0,w,0.0,base)
-			var mid := (a+b)*0.5; var across := (s0+s1)*0.5
-			for side: float in [-1.0,1.0]:  # bahu kerikil, dan selokan di desa
-				if crosses_other(grid,id,mid+across*side*(w+0.7)) or crosses_other(grid,id,mid+across*side*(w+2.2),6.7):
-					# persimpangan: tanpa lereng dan selokan, tapi sudutnya tetap ditutup bahu rata
-					# (lebih rendah dari aspal, jadi tidak menimpa jalan yang memotong)
-					strip.call(side*w,side*(w+2.2),-0.04,Color("8a7b62"))
-					continue
-				strip.call(side*w,side*(w+1.1),-0.04,Color("8a7b62"))
-				if type != 6:  # lereng kerikil, supaya pinggir jalan tidak terlihat melayang
-					var e0: float = side*(w+1.1); var e1: float = side*(w+2.2)
-					quad(st,road_v(a+s0*e0,-0.04),road_v(a+s0*e1,-0.65),road_v(b+s1*e0,-0.04),road_v(b+s1*e1,-0.65),Color("77694f"))
-				if type == 6:
-					strip.call(side*(w+1.1),side*(w+1.35),0.02,Color("b4b0a6"))
-					strip.call(side*(w+1.35),side*(w+1.85),-0.09,Color("3c4038"))
-					strip.call(side*(w+1.85),side*(w+2.1),0.02,Color("b4b0a6"))
-			var r := hash2(a.x,a.y)
-			if type == 2 and r > 0.55:  # tambalan
-				var u := -w+0.6+hash2(a.y,a.x)*w
-				strip.call(u,u+2.2,0.012,Color("37383d"))
-			if type == 3 and r > 0.4:  # retakan
-				var u := (hash2(a.y,i)-0.5)*w*1.5
-				quad(st,road_v(a+s0*(u+0.07),0.014),road_v(a+s0*u,0.014),road_v(b+s1*(u+r*2.0-1.33),0.014),road_v(b+s1*(u+r*2.0-1.4),0.014),Color("2b2b2e"))
-			if type == 4 and i%2 == 0:  # sambungan pelat beton
-				quad(st,road_v(a+s0*w,0.012),road_v(a-s0*w,0.012),road_v(a.lerp(b,0.03)+s0*w,0.012),road_v(a.lerp(b,0.03)-s0*w,0.012),Color("5f5c55"))
-			if type == 5:  # dua jalur bekas roda
-				for u: float in [-1.4,1.4]: strip.call(u-0.45,u+0.45,0.012,Color("6f5238"))
-			else:
-				var marks := []
-				if type == 0 or type == 1:
-					marks = [[-(w-0.7),0.12,"e8e8e2"],[w-0.7,0.12,"e8e8e2"]]
-				if type != 4 and i%2 == 0: marks.append([0.0,0.1,"d9c27a"])
-				for mk in marks:
-					var e: float = mk[0]
-					if not crosses_other(grid,id,mid+across*e): strip.call(e-mk[1],e+mk[1],0.03,Color(mk[2]))
+			var type := road_type(id,p[i])
+			# tanah selalu kalah dari aspal; sisanya jalan dengan id kecil yang menang
+			var r := [id,p[i],p[i+1],s0,s1,HALF[type],(0 if type == 5 else 100)-id,type,i]
+			all.append(r)
+			var cell := Vector2i(floori(p[i].x/16),floori(p[i].y/16))
+			if not grid.has(cell): grid[cell] = []
+			grid[cell].append(r)
 			s0 = s1
+	var tools := {}  # satu mesh per petak 225 m supaya bisa di-cull
+	for r: Array in all:
+		var id: int = r[0]; var i: int = r[8]; var type: int = r[7]; var w: float = r[5]
+		var a: Vector2 = r[1]; var b: Vector2 = r[2]
+		var key := Vector2i(floori(a.x/225),floori(a.y/225))
+		if not tools.has(key):
+			var fresh := SurfaceTool.new(); fresh.begin(Mesh.PRIMITIVE_TRIANGLES); fresh.set_normal(Vector3.UP); tools[key] = fresh
+		var st: SurfaceTool = tools[key]
+		var near := []
+		var cell := Vector2i(floori(a.x/16),floori(a.y/16))
+		for x in range(-2,3):
+			for z in range(-2,3):
+				for o: Array in grid.get(cell+Vector2i(x,z),[]):
+					if o[0] != id and Geometry2D.get_closest_point_to_segment(a,o[1],o[2]).distance_to(a) < 24.0: near.append(o)
+		var aspal := road_cutters(r,near,LAPIS_ASPAL)
+		var bahu := road_cutters(r,near,LAPIS_BAHU)
+		var lereng := road_cutters(r,near,LAPIS_LERENG)
+		var marka := road_cutters(r,near,LAPIS_MARKA)
+		var base := Color(SURFACE[type]).darkened(hash2(i,id)*0.07)
+		road_piece(st,r,-w,w,0.0,0.0,base,aspal)
+		for side: float in [-1.0,1.0]:  # bahu kerikil, dan selokan di desa
+			road_piece(st,r,side*w,side*(w+1.1),-0.04,-0.04,Color("8a7b62"),bahu)
+			if type == 6:
+				road_piece(st,r,side*(w+1.1),side*(w+1.35),0.02,0.02,Color("b4b0a6"),lereng)
+				road_piece(st,r,side*(w+1.35),side*(w+1.85),-0.09,-0.09,Color("3c4038"),lereng)
+				road_piece(st,r,side*(w+1.85),side*(w+2.1),0.02,0.02,Color("b4b0a6"),lereng)
+			else:  # lereng kerikil, supaya pinggir jalan tidak terlihat melayang
+				road_piece(st,r,side*(w+1.1),side*(w+2.2),-0.04,-0.65,Color("77694f"),lereng)
+		var h := hash2(a.x,a.y)
+		if type == 2 and h > 0.55:  # tambalan
+			var u := -w+0.6+hash2(a.y,a.x)*w
+			road_piece(st,r,u,u+2.2,0.012,0.012,Color("37383d"),marka)
+		if type == 3 and h > 0.4 and marka.is_empty():  # retakan
+			var u := (hash2(a.y,i)-0.5)*w*1.5
+			quad(st,road_v(a+r[3]*(u+0.07),0.014),road_v(a+r[3]*u,0.014),road_v(b+r[4]*(u+h*2.0-1.33),0.014),road_v(b+r[4]*(u+h*2.0-1.4),0.014),Color("2b2b2e"))
+		if type == 4 and i%2 == 0 and marka.is_empty():  # sambungan pelat beton
+			quad(st,road_v(a+r[3]*w,0.012),road_v(a-r[3]*w,0.012),road_v(a.lerp(b,0.03)+r[3]*w,0.012),road_v(a.lerp(b,0.03)-r[3]*w,0.012),Color("5f5c55"))
+		if type == 5:  # dua jalur bekas roda
+			for u: float in [-1.4,1.4]: road_piece(st,r,u-0.45,u+0.45,0.012,0.012,Color("6f5238"),aspal)
+		else:
+			var marks := []
+			if type == 0 or type == 1:
+				marks = [[-(w-0.7),0.12,"e8e8e2"],[w-0.7,0.12,"e8e8e2"]]
+			if type != 4 and i%2 == 0: marks.append([0.0,0.1,"d9c27a"])
+			for mk in marks:
+				var e: float = mk[0]
+				road_piece(st,r,e-mk[1],e+mk[1],0.03,0.03,Color(mk[2]),marka)
 	for key in tools: inst(tools[key].commit(),road_mat)
 	var cap := SurfaceTool.new(); cap.begin(Mesh.PRIMITIVE_TRIANGLES); cap.set_normal(Vector3.UP)
 	for n in 4:
@@ -279,8 +320,8 @@ func build_road() -> void:
 		var end := line[line.size()-1]; var from := (end-line[line.size()-2]).angle()-PI/2.0
 		var type := road_type(7+n,end); var w: float = HALF[type]
 		# lapisan sama dengan sisi jalan: aspal, bahu kerikil, lereng turun, lalu garis tepi melengkung
-		var edge := maxf(w+1.1,6.0)
-		var bands := [[0.0,w,0.0,0.0,Color(SURFACE[type])],[w,edge,-0.04,-0.04,Color("8a7b62")],[edge,edge+1.6,-0.04,-0.65,Color("77694f")]]
+		var edge := w+1.1  # sama persis dengan bahu sisi jalan
+		var bands := [[0.0,w,0.0,0.0,Color(SURFACE[type])],[w,edge,-0.04,-0.04,Color("8a7b62")],[edge,edge+1.1,-0.04,-0.65,Color("77694f")]]
 		if type == 0 or type == 1: bands.append([w-0.82,w-0.58,0.03,0.03,Color("e8e8e2")])
 		for i in 24:
 			var u := Vector2.from_angle(from+i*PI/24.0); var v := Vector2.from_angle(from+(i+1)*PI/24.0)
