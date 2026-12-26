@@ -164,9 +164,9 @@ static func guards(g, _add: Callable, box: Array) -> void:
 			rail_run(box,run)
 
 static func rail_run(box: Array, run: Array) -> void:
-	if run.size() < 2: return
+	if run.size() < 4: return
 	for i in run.size():
-		box.append([Transform3D(Basis.from_scale(Vector3(0.22,1.5,0.22)),run[i]+Vector3.UP*0.3),Color("e8e8e2")])
+		box.append([Transform3D(Basis.from_scale(Vector3(0.22,2.2,0.22)),run[i]+Vector3.DOWN*0.05),Color("e8e8e2")])
 		if i == 0: continue
 		var a: Vector3 = run[i-1]+Vector3.UP*0.85; var b: Vector3 = run[i]+Vector3.UP*0.85
 		if a.distance_to(b) > 5.0: continue

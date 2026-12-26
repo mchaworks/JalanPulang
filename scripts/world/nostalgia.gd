@@ -5,6 +5,11 @@ static func build(g: Node) -> void:
 	var m: StandardMaterial3D = g.mat(Color.WHITE,true)
 	m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var cells := {}
+	var glow := SurfaceTool.new(); glow.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var lm: StandardMaterial3D = g.mat(Color("ffc66b"))
+	lm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	lm.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var n := 0
 	for path: PackedVector2Array in g.road_net():
 		var last := Vector3.INF; var run := 30.0
 		for i in path.size()-1:
@@ -34,6 +39,15 @@ static func build(g: Node) -> void:
 						_quad(g,st,prev,p,p-Vector3(0,0.03,0),prev-Vector3(0,0.03,0),Color("2b2624"))
 						prev = p
 			last = top
+			n += 1
+			if n%3 == 0:  # lampu kuning kampung
+				for d in [along*0.17,side*0.17]:
+					_quad(g,glow,top-d-Vector3(0,0.55,0),top+d-Vector3(0,0.55,0),top+d-Vector3(0,0.25,0),top-d-Vector3(0,0.25,0),Color.WHITE)
+			if n%5 == 0:  # bendera merah putih
+				for f in [[1.0,"c8322b"],[1.45,"f4f1e8"]]:
+					var h := top-Vector3(0,f[0],0)
+					_quad(g,st,h,h+along*1.3,h+along*1.3-Vector3(0,0.45,0),h-Vector3(0,0.45,0),Color(f[1]))
+	if n >= 3: g.inst(glow.commit(),lm)
 	for st: SurfaceTool in cells.values():
 		st.generate_normals()
 		g.inst(st.commit(),m)

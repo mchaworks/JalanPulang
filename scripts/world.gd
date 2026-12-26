@@ -300,7 +300,7 @@ func build_road() -> void:
 		for x in range(-2,3):
 			for z in range(-2,3):
 				for o: Array in grid.get(cell+Vector2i(x,z),[]):
-					if o[0] != id and Geometry2D.get_closest_point_to_segment(a,o[1],o[2]).distance_to(a) < 24.0: near.append(o)
+					if (o[0] != id or absi(o[8]-i) > 8) and Geometry2D.get_closest_point_to_segment(a,o[1],o[2]).distance_to(a) < 24.0: near.append(o)
 		var aspal := road_cutters(r,near,LAPIS_ASPAL)
 		var bahu := road_cutters(r,near,LAPIS_BAHU)
 		var lereng := road_cutters(r,near,LAPIS_LERENG)

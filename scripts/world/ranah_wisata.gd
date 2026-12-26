@@ -283,7 +283,7 @@ func nagari() -> void:
 		var at := ground_at(p.x,p.y)
 		rumah_gadang(at,yaw,i)
 		var side := Basis(Vector3.UP,yaw)
-		rangkiang(at+side*Vector3(8.6,0,3.0),yaw)
+		rangkiang(at+side*Vector3(11.5,0,3.0),yaw)
 		folk(at+side*Vector3(-1.6,0,5.6),yaw,2); folk(at+side*Vector3(-0.6,0,5.8),yaw-1.4,0)
 		game.parked(at+side*Vector3(-7.0,0,4.0),yaw+0.5,i)
 	# Jam Gadang
@@ -329,22 +329,10 @@ func nagari() -> void:
 
 # ---- warung dan papan sepanjang kelok ----
 func warung_kelok() -> void:
-	var line := S.road_line()
-	var made := 0; var last := Vector2(0,960)
-	for i in range(8,line.size()-2,3):
-		var p := line[i]
-		if p.distance_to(last) < 75.0: continue
-		var out := (line[i+1]-p).normalized().orthogonal()
-		for s in [1.0,-1.0]:
-			var q: Vector2 = p+out*12.0*s
-			if game.road_dist(q.x,q.y) < 9.5 or absf(game.hgt(q.x,q.y)-game.road_info(p.x,p.y).y) > 1.6 or S.water(q.x,q.y) > -900.0 or q.distance_to(S.NAGARI) < 70.0 or q.distance_to(S.MOSQUE) < 30.0: continue
-			warung(ground_at(q.x,q.y),atan2(p.x-q.x,p.y-q.y),made)
-			made += 1; last = p
-			break
-	for k in 6:
-		var i := int(round((k*2+1)/12.0*140.0))
-		var p := line[i]; var q := p+Vector2(signf(p.x)*8.0,0)
-		sign_(q.x,q.y,"Kelok %d" % (k+1),2.6)
+	var made := 0
+	for k: Array in S.kelok_spots(game):
+		warung(ground_at(k[0].x,k[0].y),atan2(k[1].x-k[0].x,k[1].y-k[0].y),made)
+		made += 1
 
 # ---- dasar ngarai: camping, Lobang Jepang, sawah berpenghuni ----
 func ngarai() -> void:
@@ -377,7 +365,7 @@ func ngarai() -> void:
 	put(box,at,Vector3(5.4,1.0,1.6),"8a857a",0.0,Vector3(0,4.1,0))
 	for i in 24:
 		var x: float = -4.5+(i%8)*1.3
-		put(ball,at,Vector3(2.6,2.0,2.4)*(0.7+game.hash2(i,81)*0.6),"6f6a55" if i%3 else "4d6b32",i*0.9,Vector3(x,4.6+(i/8)*0.9 if absf(x) < 3.0 else 0.8+(i/8)*1.5,-1.7-(i/8)*0.5))
+		put(ball,at,Vector3(2.6,2.0,2.4)*(0.7+game.hash2(i,81)*0.6),"6f6a55" if i%3 else "4d6b32",i*0.9,Vector3(x,4.6+(i/8)*0.9 if absf(x) < 3.0 else 0.8+(i/8)*1.5,-3.0-(i/8)*0.5))
 	folk(at+Vector3(-1.0,0,2.2),PI,3); folk(at+Vector3(1.4,0,2.8),PI+0.4,0)
 	block(tx,tz-0.6,2.8,0.8)
 	sign_(tx+5.0,tz+2.0,"Lobang Jepang",2.6)

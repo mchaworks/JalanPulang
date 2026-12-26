@@ -139,12 +139,28 @@ static func color(t: Node, x: float, z: float, y: float, steep: float) -> Color:
 	if steep > 0.3: return Color("7f6a48").darkened(0.35*absf(sin(y*0.4+t.noise(x/9,z/9)*3.0))).lerp(Color("2f4a22"),clampf(t.noise(x/13,y/9)*2.4-0.9,0.0,1.0))  # cadas berlumut
 	return Color("4a7a2a").lerp(Color("71902f"),t.noise(x/40,z/40))
 
+# posisi warung kelok, dipakai juga supaya pohon tidak menutupinya
+static func kelok_spots(g: Node) -> Array:
+	var line := road_line(); var out_ := []; var last := Vector2(0,960)
+	for i in range(8,line.size()-2,3):
+		var p := line[i]
+		if p.distance_to(last) < 75.0: continue
+		var out := (line[i+1]-p).normalized().orthogonal()
+		for s in [1.0,-1.0]:
+			var q: Vector2 = p+out*12.0*s
+			if g.road_dist(q.x,q.y) < 9.5 or absf(g.hgt(q.x,q.y)-g.road_info(p.x,p.y).y) > 1.6 or water(q.x,q.y) > -900.0 or q.distance_to(NAGARI) < 70.0 or q.distance_to(MOSQUE) < 30.0: continue
+			out_.append([q,p]); last = p
+	return out_
+
 static func build(g: Node) -> void:
 	var meshes := [g.pine(0),g.pine(2),g.broad(0),g.broad(2),g.palm(0),g.bush(0),g.palm(1),g.tuft(12,0.7,0.6,0.07,"5f8a22","e0c94f",0.3)]
 	meshes[4] = oil_palm()
 	var cells := {}
 	var trails := PATHS.map(func(p): return [near_road(g,p),p])
+	var spots := kelok_spots(g)
+	spots.append([Vector2(-303,1634)]); spots.append([Vector2(-222,river_z(-222.0)-39.0)])
 	var put := func(kind: int, x: float, z: float, s: float):
+		if spots.any(func(k): return k[0].distance_to(Vector2(x,z)) < 11.0): return
 		var at := Vector2(x,z)
 		if CLEAR.any(func(q): return at.distance_to(Vector2(q.x,q.y)) < q.z) or g.road_dist(x,z) < 9.0 or trails.any(func(s): return at.distance_to(Geometry2D.get_closest_point_to_segment(at,s[0],s[1])) < 4.0) or in_lake(at,1.25) or at.distance_to(NAGARI) < 66.0: return
 		var key := Vector3i(floori(x/150),floori(z/150),kind)
