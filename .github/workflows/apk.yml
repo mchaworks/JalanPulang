@@ -42,6 +42,7 @@ jobs:
             EXTRA=--install-android-build-template
           fi
           $G --headless --import || true  # editor headless bisa crash saat keluar dengan GDExtension
+          $G --headless -s tes/parse.gd || true
           $G --headless -s tes/rust.gd 2>&1 | tee tes.txt || true  # dinilai dari teks, bukan kode keluar
           grep -qx LULUS tes.txt
           $G --headless $EXTRA --export-debug "${{ matrix.preset }}" $PWD/${{ matrix.file }} 2>&1 | tee log.txt || code=$?
