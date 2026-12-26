@@ -163,6 +163,7 @@ func build_world() -> void:
 	grain(ground_mat,0.07,0.72)
 	grain(road_mat,0.35,0.8)
 	build_road()
+	preload("res://scripts/world/nostalgia.gd").build(self)
 	build_lake()
 	build_terrain()
 	build_grass()
@@ -255,7 +256,14 @@ func road_piece(st: SurfaceTool, r: Array, e0: float, e1: float, lift0: float, l
 		for t in range(0,idx.size(),3):
 			var tri := [poly[idx[t]],poly[idx[t+1]],poly[idx[t+2]]]
 			if (tri[1]-tri[0]).cross(tri[2]-tri[0]) < 0.0: tri = [tri[0],tri[2],tri[1]]  # menghadap ke atas
-			for q: Vector2 in tri:
+			var n := clampi(ceili(maxf(tri[0].distance_to(tri[1]),maxf(tri[1].distance_to(tri[2]),tri[2].distance_to(tri[0])))/2.0),1,6)
+			var at := func(i: int, j: int) -> Vector2: return tri[0]+(tri[1]-tri[0])*(float(i)/n)+(tri[2]-tri[0])*(float(j)/n)
+			var pts := []
+			for i in n:
+				for j in n-i:
+					pts.append_array([at.call(i,j),at.call(i+1,j),at.call(i,j+1)])
+					if i+j < n-1: pts.append_array([at.call(i+1,j),at.call(i+1,j+1),at.call(i,j+1)])
+			for q: Vector2 in pts:
 				var lift := lift0
 				if lift1 != lift0:
 					var jauh := absf((q-a).dot(across))

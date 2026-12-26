@@ -210,7 +210,7 @@ static func tea_field(g: Node, trails: Array) -> void:
 				var z := 1800.0+r*2.8+9.0*sin(x/47.0)+4.0*sin(x/19.0)
 				var z2 := 1800.0+r*2.8+9.0*sin((x+1.75)/47.0)+4.0*sin((x+1.75)/19.0)
 				var at := Vector2(x,z)
-				if z > 1985.0 or g.road_dist(x,z) < 8.0 or canyon(x,z) > 0.02 or at.distance_to(MOSQUE) < 22.0 or at.distance_to(Vector2(-70,1862)) < 18.0 or in_lake(at,1.25): continue
+				if z > 1985.0 or g.road_dist(x,z) < 16.0 or canyon(x,z) > 0.02 or at.distance_to(MOSQUE) < 22.0 or at.distance_to(Vector2(-70,1862)) < 18.0 or in_lake(at,1.25): continue
 				var end := Vector2(x+1.75,z2)
 				if trails.any(func(s): return [at,(at+end)*0.5,end].any(func(p): return p.distance_to(Geometry2D.get_closest_point_to_segment(p,s[0],s[1])) < 3.4)): continue  # jalan setapak bersih
 				built[Vector2i(cx*40+i,r)] = [Vector3(x,g.hgt(x,z)-0.1,z),Vector3(x+1.75,g.hgt(x+1.75,z2)-0.1,z2)]
