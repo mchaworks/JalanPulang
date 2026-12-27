@@ -380,7 +380,7 @@ func mesh_vertex(i: int, j: int) -> float:
 	if found != null: return float(found)
 	var x := MESH_X0+i*MESH_STEP; var z := MESH_X0+j*MESH_STEP
 	var y: float = hgt_raw(x,z)
-	if road_dist(x,z) < 12.0: y -= 0.4  # sama dengan chunk_arrays
+	if road_dist(x,z) < 12.0: y -= 0.12  # sama dengan chunk_arrays
 	mesh_lock.lock(); mesh_cache[key] = y; mesh_lock.unlock()
 	return y
 
