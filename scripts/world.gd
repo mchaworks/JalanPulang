@@ -125,13 +125,13 @@ func solid_mesh(parts: Array) -> ArrayMesh:  # banyak bentuk -> 1 surface, 1 dra
 	for p in parts: Merge.append(b,p[0].get_mesh_arrays(),Transform3D(Basis(),p[1]),Color(p[2]))
 	return Merge.commit([b])
 
-func cylinder(top: float, bottom: float, height: float, seg := 7) -> CylinderMesh:
+func cylinder(top: float, bottom: float, height: float, seg := 12) -> CylinderMesh:
 	var c := CylinderMesh.new(); c.top_radius = top; c.bottom_radius = bottom; c.height = height
 	c.radial_segments = seg; c.rings = 1
 	return c
 
 func ball(r: float, h: float) -> SphereMesh:
-	var s := SphereMesh.new(); s.radius = r; s.height = h; s.radial_segments = 7; s.rings = 3
+	var s := SphereMesh.new(); s.radius = r; s.height = h; s.radial_segments = 10; s.rings = 5
 	return s
 
 func tree_cone() -> ArrayMesh:
@@ -162,6 +162,14 @@ func build_world() -> void:
 	road_mat = mat(Color.WHITE,true)
 	grain(ground_mat,0.07,0.72)
 	grain(road_mat,0.35,0.8)
+	basah(road_mat,0.22); basah(ground_mat,0.55)
+	# lapisan noise kedua yang halus: tanah tidak rata warnanya saat dilihat dekat
+	var butir := FastNoiseLite.new(); butir.seed = 19; butir.noise_type = FastNoiseLite.TYPE_CELLULAR; butir.frequency = 0.06
+	var rona := Gradient.new(); rona.set_color(0,Color(0.74,0.72,0.66)); rona.set_color(1,Color.WHITE)
+	var halus := NoiseTexture2D.new(); halus.width = 256; halus.height = 256; halus.seamless = true; halus.noise = butir; halus.color_ramp = rona
+	ground_mat.detail_enabled = true; ground_mat.detail_blend_mode = BaseMaterial3D.BLEND_MODE_MUL
+	ground_mat.detail_uv_layer = BaseMaterial3D.DETAIL_UV_2; ground_mat.detail_albedo = halus
+	ground_mat.uv2_triplanar = true; ground_mat.uv2_world_triplanar = true; ground_mat.uv2_scale = Vector3.ONE*0.45
 	build_road()
 	preload("res://scripts/world/nostalgia.gd").build(self)
 	build_lake()
@@ -383,7 +391,9 @@ uniform float disc = 1.0; uniform float rain = 0.0;
 uniform vec3 sun_dir = vec3(0.0,1.0,0.0); uniform vec3 sun_color : source_color = vec3(0.0);
 uniform sampler2D depth_map : filter_linear, repeat_disable; uniform float has_depth = 0.0; uniform float murk = 0.0;
 varying vec3 w;
-void vertex(){ w = (MODEL_MATRIX*vec4(VERTEX,1.0)).xyz; VERTEX.y += sin(w.x*0.35+TIME*1.1)*0.07+sin(w.z*0.55-TIME*0.8)*0.05; }
+float h21(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
+float vn(vec2 p){ vec2 i = floor(p); vec2 f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y); }
+void vertex(){ w = (MODEL_MATRIX*vec4(VERTEX,1.0)).xyz; VERTEX.y += sin(w.x*0.35+TIME*1.1)*0.035+sin(w.z*0.55-TIME*0.8)*0.025; }
 void fragment(){
 	if (disc > 0.5 && distance(UV,vec2(0.5)) > 0.5) discard;
 	vec2 q = (w.xz-vec2(-170.0,90.0))/vec2(2.2,3.6);
@@ -395,13 +405,17 @@ void fragment(){
 	float depth = 1.0;  // 0 = garis air, 1 = dalam; dari peta kedalaman tanah asli
 	if (has_depth*disc > 0.5) depth = texture(depth_map,(w.xz-vec2(-320.0,-155.0))/vec2(300.0,490.0)).r;
 	c = mix(vec3(0.19,0.2,0.11),c,smoothstep(0.0,0.45,depth));  // dasar berpasir kelihatan di tepi
-	ALBEDO = mix(c,sky_color,0.05+f*0.38);
+	ALBEDO = mix(c,sky_color,0.06+f*0.52);
 	if (rain > 0.01) {
 		vec2 cell = floor(w.xz*1.4); vec2 local = fract(w.xz*1.4)-0.5;
 		float phase = fract(TIME*1.3+fract(sin(dot(cell,vec2(12.9,78.2)))*43758.5));
 		ALBEDO += vec3(0.18)*rain*(1.0-smoothstep(0.0,0.06,abs(length(local)-phase*0.5)))*(1.0-phase);
 	}
-	vec2 n = vec2(sin(w.x*1.7+TIME*1.6)+sin(w.z*0.9+w.x*0.6+TIME), sin(w.z*2.1-TIME*1.4)+sin(w.x*1.1-w.z*0.5-TIME*0.7))*0.035;
+	// riak dari noise: tidak berulang, dengan petak air tenang dan petak berangin
+	float angin = mix(0.35,1.25,smoothstep(0.35,0.65,vn(w.xz*0.018+vec2(TIME*0.02,-TIME*0.013))));
+	vec2 a1 = w.xz*0.55+vec2(TIME*0.35,TIME*0.22); vec2 a2 = w.xz*1.9-vec2(TIME*0.5,-TIME*0.4);
+	float dekat = 1.0-smoothstep(25.0,90.0,distance(w,CAMERA_POSITION_WORLD));
+	vec2 n = ((vec2(vn(a1),vn(a1+vec2(37.0,11.0)))-0.5)*0.11+(vec2(vn(a2),vn(a2+vec2(5.0,53.0)))-0.5)*0.05*dekat)*angin;
 	NORMAL = normalize(NORMAL+(VIEW_MATRIX*vec4(n.x,0.0,n.y,0.0)).xyz);
 	if (disc > 0.5) {
 		// pantulan Gunung Seminung: profil gunung dihitung langsung, tanpa render kedua
@@ -414,7 +428,7 @@ void fragment(){
 			float side = abs(r.x*toward.y-r.z*toward.x)/level/ahead*span;
 			float ridge = 500.0*pow(1.0-clamp((side-100.0)/750.0,0.0,1.0),1.6)/span;
 			float m = 1.0-smoothstep(ridge*0.92,ridge*1.05+0.001,r.y/level);
-			ALBEDO = mix(ALBEDO,mix(vec3(0.02,0.06,0.045),sky_color,0.3),m*step(side,850.0)*(0.3+f*0.45)*(1.0-murk));
+			ALBEDO = mix(ALBEDO,mix(vec3(0.02,0.06,0.045),sky_color,0.3),m*step(side,850.0)*(0.45+f*0.45)*(1.0-murk));
 		}
 		// riak buih tipis yang maju mundur di garis air
 		float lap = 0.09+0.045*sin(TIME*1.4+w.x*0.31+w.z*0.23);
@@ -422,12 +436,13 @@ void fragment(){
 	}
 	vec3 wn = normalize(vec3(n.x*2.0,1.0,n.y*2.0));
 	float glint = pow(max(dot(reflect(-normalize(CAMERA_POSITION_WORLD-w),wn),normalize(sun_dir)),0.0),320.0);
-	EMISSION = sun_color*glint*1.4*(1.0-rain);
-	ROUGHNESS = 0.4; SPECULAR = 0.08; ALBEDO *= 0.7;
+	float path = pow(max(dot(reflect(-normalize(CAMERA_POSITION_WORLD-w),wn),normalize(sun_dir)),0.0),40.0);  // jalur cahaya matahari
+	EMISSION = sun_color*(glint*1.8+path*0.07)*(1.0-rain)*(1.0-murk);
+	ROUGHNESS = 0.3; SPECULAR = 0.12; ALBEDO *= 0.7;
 }"""
 	water_mat.shader = sh
 	water_mat.set_shader_parameter("disc",1.0)
-	for k in [["deep","17485a"],["mid","327b91"],["shallow","78a9a9"]]: water_mat.set_shader_parameter(k[0],Color(k[1]))
+	for k in [["deep","0e3d5e"],["mid","1d718c"],["shallow","58b3a4"]]: water_mat.set_shader_parameter(k[0],Color(k[1]))
 	var plane := PlaneMesh.new(); plane.size = Vector2(300,490); plane.subdivide_width = 48; plane.subdivide_depth = 72
 	inst(plane,water_mat).position = Vector3(LAKE.x,-2.0,LAKE.y)
 
@@ -574,6 +589,17 @@ func tree_step(eye: Vector3) -> void:
 		var near := mid.distance_to(Vector2(eye.x,eye.z)) < float(o.get_meta("r"))+16.0
 		var m: ShaderMaterial = tree_mats()[0 if near else 1]
 		if o.material_override != m: o.material_override = m
+
+# peta roughness: tambalan basah (licin) di antara permukaan kering
+var _peta_basah := {}
+func basah(m: StandardMaterial3D, licin: float) -> void:
+	if not _peta_basah.has(licin):
+		var n := FastNoiseLite.new(); n.seed = 7; n.frequency = 0.012; n.fractal_octaves = 3
+		var g := Gradient.new(); g.set_color(0,Color(licin,licin,licin)); g.set_color(1,Color.WHITE)
+		g.set_offset(0,0.34); g.set_offset(1,0.52)
+		var t := NoiseTexture2D.new(); t.width = 256; t.height = 256; t.seamless = true; t.noise = n; t.color_ramp = g
+		_peta_basah[licin] = t
+	m.roughness_texture = _peta_basah[licin]
 
 func grain(m: StandardMaterial3D, scale: float, dark: float) -> void:  # tekstur butiran
 	var n := FastNoiseLite.new(); n.frequency = 0.04; n.fractal_octaves = 4

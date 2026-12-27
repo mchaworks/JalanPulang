@@ -1,6 +1,7 @@
 extends "res://scripts/houses.gd"
 # Area wisata Danau Ranau dan siluet Gunung Seminung.
 
+const BANGKU_RANAU = preload("res://scripts/bangku.gd")
 var peaks: Array = []
 
 func scenery_start() -> void:
@@ -43,7 +44,7 @@ func build_area() -> void:
 	put.call(-10,112.5,Vector3(1.8,1.4,0),Vector3(0.2,2.8,8),"d6c7ac")
 	for z in [-3.9,3.9]:
 		put.call(-10,112.5,Vector3(0,1.4,z),Vector3(3.8,2.8,0.18),"b9794a")
-		put.call(-10,112.5,Vector3(-2.8,1.25,z),Vector3(0.14,2.5,0.14),"72503a")
+		put.call(-10,112.5,Vector3(-2.8,1.4,z),Vector3(0.14,2.8,0.14),"72503a")
 	part(roof,Vector3(-10.4,PAD_Y+3.5,112.5),0.0,Vector3.ZERO,Vector3(6.4,1.4,9),"985642")
 	put.call(-10,112.5,Vector3(-1.6,0.55,0),Vector3(0.6,1.1,6),"72503a")
 	for i in 14: put.call(-10,109.9+i*0.4,Vector3(-1.6,1.3,0),Vector3(0.22,0.4,0.22),["d9433a","f0b429","5aa05a"][i%3])
@@ -52,8 +53,9 @@ func build_area() -> void:
 		put.call(-17,z,Vector3(0,0.37,0),Vector3(0.12,0.74,0.12),"4a3320")
 		for dz in [-1.0,1.0]:
 			put.call(-17,z,Vector3(0,0.45,dz),Vector3(0.48,0.08,0.48),"327b91")
-			put.call(-17,z,Vector3(0,0.75,dz*1.22),Vector3(0.48,0.55,0.07),"327b91")
-			for dx in [-0.19,0.19]: put.call(-17,z,Vector3(dx,0.22,dz),Vector3(0.06,0.44,0.4),"327b91")
+			for y in [0.73,0.9]: put.call(-17,z,Vector3(0,y,dz*1.22),Vector3(0.44,0.1,0.04),"3f93a8")
+			for dx in [-0.19,0.19]:
+				for k in [-0.18,0.18]: put.call(-17,z,Vector3(dx,0.22,dz+k),Vector3(0.055,0.44,0.055),"276274")
 	papan(Vector3(-10,PAD_Y,112.5),0.0,Vector3(-2.89,2.45,0),-1.0,3.6,0.5,"WARUNG KOPI RANAU\nkopi · pisang goreng")
 	part(fine,Vector3(-10,PAD_Y,112.5),0.0,Vector3(-2.8,2.72,0),Vector3(0.18,0.18,7.9),"72503a",false)
 	# gazebo
@@ -62,10 +64,11 @@ func build_area() -> void:
 	put.call(-30,62,Vector3(0,0.1,0),Vector3(4.6,0.2,4.6),"83603f")
 	part(roof,Vector3(-30,PAD_Y+3.3,62),0.0,Vector3.ZERO,Vector3(5.6,1.3,5.6),"985642")
 	# bangku menghadap danau
-	for z in [96.0,101.0,116.0]:
-		put.call(-28,z,Vector3(0,0.45,0),Vector3(0.5,0.09,2),"987451")
-		put.call(-28,z,Vector3(0.28,0.85,0),Vector3(0.08,0.45,2),"987451")
-		for dz in [-0.85,0.85]: put.call(-28,z,Vector3(0,0.22,dz),Vector3(0.4,0.44,0.1),"4a3320")
+	var duduk := []
+	for z: float in [96.0,101.0,116.0]:
+		duduk.append([Transform3D(Basis.IDENTITY,Vector3(-28,PAD_Y+0.06,z)),Color.WHITE])
+		add_box(Vector2(-28,z),0.0,Vector2(0.3,0.9),0.95)
+	batch(BANGKU_RANAU.badan(),null,duduk,"detail",1); batch(BANGKU_RANAU.baut(),null,duduk,"detail",0,30.0)
 	# lampu, tempat sampah, papan informasi
 	for x in [-38.0,-24.0,-10.0,2.0]:
 		put.call(x,87.6,Vector3(0,1.3,0),Vector3(0.12,2.6,0.12),"3d3a36")
@@ -77,9 +80,8 @@ func build_area() -> void:
 	for z in [-1.0,1.0]: put.call(1,84,Vector3(0,0.9,z),Vector3(0.12,1.8,0.12),"72503a")
 	sign_at(Vector3(-40,PAD_Y+1.6,87),"Spot foto",true)
 	sign_at(Vector3(565,6.0,8),"Danau Ranau\n600 m",true)
-	var plain := StandardMaterial3D.new(); plain.vertex_color_use_as_albedo = true; plain.vertex_color_is_srgb = true; plain.roughness = 0.95
 	for set_ in [[bulat(),b],[atap(0.22),roof]]:
-		batch_one(set_[0],bulat_mat(true) if set_[1] == b else plain,set_[1],"detail")
+		batch_one(set_[0],bulat_mat(true) if set_[1] == b else atap_mat(true),set_[1],"detail")
 		(get_child(get_child_count()-1) as MultiMeshInstance3D).cast_shadow = 1
 	batch_one(BoxMesh.new(),lamp_mat,lamps,"detail")
 
@@ -212,12 +214,9 @@ func build_facilities() -> void:
 	for z in [103.0,108.0]:
 		for x in [-0.3,0.3]: put.call(-17+x,z,Vector3(0,0.86,0),Vector3(0.13,0.15,0.13),"f4f4ee")
 	for z in [109.5,112.5,115.5]: part(glow,Vector3(-12.6,PAD_Y,z),0.0,Vector3(0,2.45,0),Vector3(0.18,0.24,0.18),"ffc066")
-	# motor parkir
-	for i in 3:
-		var z := 61.0+i*2.2
-		for x in [-0.55,0.55]: put.call(1.6+x,z,Vector3(0,0.3,0),Vector3(0.5,0.5,0.14),"222222")
-		put.call(1.6,z,Vector3(0,0.62,0),Vector3(1.2,0.34,0.3),["c8382e","2f5c8a","333333"][i])
-		round_blocks.append([Vector2(1.6,z),0.7])
+	for z in [109.5,112.5,115.5]: put.call(-12.6,z,Vector3(0,2.7,0),Vector3(0.025,0.28,0.025),"2e2e30")  # gantungan lampion
+	for z in [110.0,115.0]: put.call(-10.5,z,Vector3(0,2.75,0),Vector3(0.025,0.18,0.025),"2e2e30")
+	for i in 4: call("parked",Vector3(1.6,hgt(1.6,60.6+i*1.7),60.6+i*1.7),PI/2+0.12,i)
 	# papan informasi beratap
 	part(w,Vector3(1,PAD_Y,84),0.0,Vector3(0,2.1,0),Vector3(0.7,0.14,2.6),"8a3f2c")
 	papan(Vector3(1,PAD_Y,84),0.0,Vector3(-0.1,1.3,0),-1.0,1.9,0.95,"DANAU RANAU\nGunung Seminung\ndi seberang danau")
@@ -228,12 +227,51 @@ func build_facilities() -> void:
 	for z in [-1.5,1.5]: round_blocks.append([Vector2(-37,80+z),0.25])
 	# perahu tertambat di dermaga
 	for i in 2:
-		var at := Vector3(-70.0+i*14.0,-1.9,93.6)
+		var at := Vector3(-70.0+i*14.0,-2.0,93.6)
 		part(w,at,0.0,Vector3(0,0.12,0),Vector3(3.6,0.35,1.2),"7a4a2c")
 		for z in [-0.62,0.62]: part(w,at,0.0,Vector3(0,0.34,z),Vector3(3.6,0.16,0.1),["c8382e","4f6fa8"][i])
+	# hiasan warung: papan dinding, umbul-umbul, kursi bar, pot bunga, payung, papan menu
+	for n in 11: put.call(-8.09,112.5,Vector3(0,1.4,-3.5+n*0.7),Vector3(0.03,2.8,0.05),"b0a088")
+	for n in 22: part(w,Vector3(-13.55,PAD_Y,108.3+n*0.4),0.0,Vector3(0,2.66,0),Vector3(0.05,0.28,0.34),"c8382e" if n%2 == 0 else "f4efe2",false)
+	for i in 4:
+		var z := 110.3+i*1.5
+		put.call(-12.7,z,Vector3(0,0.66,0),Vector3(0.38,0.08,0.38),"a9703c")
+		put.call(-12.7,z,Vector3(0,0.31,0),Vector3(0.09,0.62,0.09),"2e2e30")
+		put.call(-12.7,z,Vector3(0,0.025,0),Vector3(0.34,0.05,0.34),"2e2e30")
+	var npot := 0
+	for p: Vector2 in [Vector2(-13.3,108.0),Vector2(-13.3,117.0),Vector2(-27.2,59.0),Vector2(-27.2,65.0),Vector2(-36.6,77.6),Vector2(-36.6,82.4),Vector2(-6.5,74.5)]:
+		pot(w,Vector3(p.x,hgt(p.x,p.y),p.y),npot); npot += 1
+	for z: float in [103.0,108.0]:
+		put.call(-17,z,Vector3(0,1.6,0),Vector3(0.07,1.6,0.07),"d8d2c0")
+		var tudung := inst(cylinder(0.05,1.35,0.5,20),mat(Color("e0752e" if z < 105.0 else "2f8a8a")))
+		tudung.position = Vector3(-17,PAD_Y+2.5,z); tudung.visibility_range_end = 250.0
+	put.call(-14,117.9,Vector3(0,0.55,0),Vector3(0.08,1.1,1.15),"5b3b25")
+	papan(Vector3(-14,PAD_Y,117.9),0.0,Vector3(-0.06,0.68,0),-1.0,1.0,0.7,"MENU\nkopi 5rb\nmie rebus 10rb","23352c","f4efe2")
+	# untaian lampu: tepi dermaga dan keliling gazebo
+	var kabel := []
+	for i in 3: untai(kabel,glow,Vector3(-38+i*14,PAD_Y+2.62,87.6),Vector3(-24+i*14 if i < 2 else 2,PAD_Y+2.62,87.6),16)
+	var sudut := [Vector3(-32,0,60),Vector3(-28,0,60),Vector3(-28,0,64),Vector3(-32,0,64)]
+	for i in 4: untai(kabel,glow,sudut[i]+Vector3.UP*(PAD_Y+2.6),sudut[(i+1)%4]+Vector3.UP*(PAD_Y+2.6),8)
+	batch(BoxMesh.new(),mat(Color.WHITE,true),kabel,"clutter")
 	var plain := StandardMaterial3D.new(); plain.vertex_color_use_as_albedo = true; plain.vertex_color_is_srgb = true; plain.roughness = 0.9
 	batch(bulat(),bulat_mat(true),w,"detail"); batch(BoxMesh.new(),lamp_mat,glow,"detail")
 	detail_perabot()
+
+# untaian lampu kendur dari a ke b
+func untai(kabel: Array, lampu: Array, a: Vector3, b: Vector3, ruas: int) -> void:
+	var lalu := a
+	for i in range(1,ruas+1):
+		var t := float(i)/ruas
+		var p := a.lerp(b,t)+Vector3.DOWN*(1.2*t*(1.0-t))
+		kabel.append([Transform3D(Basis.looking_at(p-lalu)*Basis.from_scale(Vector3(0.018,0.018,lalu.distance_to(p))),(p+lalu)*0.5),Color("2e2e30")])
+		if i < ruas: lampu.append([Transform3D(Basis.from_scale(Vector3(0.09,0.13,0.09)),p+Vector3.DOWN*0.08),Color("ffc066" if i%3 else "ff8a5c")])
+		lalu = p
+
+func pot(list: Array, at: Vector3, i: int) -> void:
+	part(list,at,0.0,Vector3(0,0.18,0),Vector3(0.36,0.36,0.36),"a4532f",false)
+	part(list,at,0.0,Vector3(0,0.5,0),Vector3(0.48,0.34,0.48),"3f7a34",false)
+	for k in 5:
+		part(list,at,0.0,Vector3(cos(k*1.26)*0.18,0.68+(k%2)*0.07,sin(k*1.26)*0.18),Vector3(0.12,0.1,0.12),["f4e04d","f08a9b","ffffff","e8622c"][i%4],false)
 
 # rincian perabot: semua tanpa tabrakan, digambar dari dekat saja
 func detail_perabot() -> void:
@@ -270,13 +308,6 @@ func detail_perabot() -> void:
 	q.call(-30,62,Vector3(0,3.22,0),Vector3(0.05,1.2,0.05),besi)  # gantungan lentera
 	q.call(-30,62,Vector3(0,2.69,0),Vector3(0.42,0.07,0.42),besi)
 	q.call(-30,62,Vector3(0,4.02,0),Vector3(0.16,0.3,0.16),"5b3b25")  # puncak atap
-	for z: float in [96.0,101.0,116.0]:  # bangku
-		for x: float in [-0.085,0.085]: q.call(-28,z,Vector3(x,0.497,0),Vector3(0.014,0.008,1.98),"5b4028")
-		for dz: float in [-0.85,0.85]:
-			q.call(-28,z,Vector3(0.27,0.68,dz),Vector3(0.07,0.5,0.08),kayu_tua)
-			q.call(-28,z,Vector3(0.02,0.68,dz*1.15),Vector3(0.52,0.06,0.09),"72503a")
-			q.call(-28,z,Vector3(-0.19,0.57,dz*1.15),Vector3(0.07,0.2,0.07),kayu_tua)
-			for y: float in [0.76,0.96]: q.call(-28,z,Vector3(0.23,y,dz),Vector3(0.015,0.04,0.04),besi)
 	for x: float in [-38.0,-24.0,-10.0,2.0]:  # tiang lampu dermaga
 		for e: Array in [[0.08,0.36,0.16],[0.5,0.2,0.08],[2.52,0.36,0.07],[2.9,0.42,0.08],[2.99,0.14,0.1]]:
 			q.call(x,87.6,Vector3(0,e[0],0),Vector3(e[1],e[2],e[1]),"2a2825")

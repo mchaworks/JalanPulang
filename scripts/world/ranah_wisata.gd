@@ -7,6 +7,7 @@ const WARNA := ["c0392b","2e7bc4","e0a92e","2f8a5a","8e44ad","e8e8e2"]
 
 var game
 var box := []; var prism := []; var ball := []
+var glow := []; var kabel := []
 var boats := []; var riders := []; var birds := []; var kites := []; var flames := []; var hands := []
 var waters: Array[ShaderMaterial] = []
 var t := 0.0; var sync_t := 0.0
@@ -14,10 +15,11 @@ var t := 0.0; var sync_t := 0.0
 func _ready() -> void:
 	sungai(); air_terjun(); danau(); nagari(); warung_kelok(); ngarai(); bundaran(); jalanan(); langit()
 	var m := StandardMaterial3D.new(); m.vertex_color_use_as_albedo = true; m.vertex_color_is_srgb = true; m.roughness = 0.9
-	game.batch(BoxMesh.new(),m,box,"",0,420.0); game.batch(PrismMesh.new(),m,prism,"",0,600.0)
-	var orb := SphereMesh.new(); orb.radius = 0.5; orb.height = 1.0; orb.radial_segments = 10; orb.rings = 5
+	game.batch(game.bulat(),game.bulat_mat(true),box,"",0,420.0); game.batch(PrismMesh.new(),game.atap_mat(true),prism,"",0,600.0)
+	var orb := SphereMesh.new(); orb.radius = 0.5; orb.height = 1.0; orb.radial_segments = 16; orb.rings = 8
 	game.batch(orb,m,ball,"",0,420.0)
-	box.clear(); prism.clear(); ball.clear()
+	game.batch(BoxMesh.new(),m,kabel,"clutter"); game.batch(BoxMesh.new(),game.lamp_mat,glow,"clutter")
+	box.clear(); prism.clear(); ball.clear(); kabel.clear(); glow.clear()
 	game.folk_commit()
 
 # ---- alat bantu ----
@@ -167,6 +169,18 @@ func danau() -> void:
 	for x in [-6.0,-2.0,2.0,6.0]:
 		put(box,mid,Vector3(1.6,0.1,1.0),"c9a15a",0.0,Vector3(x,0.95,1.0))
 		folk(mid+Vector3(x,0.22,0.1),0.0,1,false); folk(mid+Vector3(x,0.22,1.9),PI,1)
+	var pojok := [Vector3(-8.5,3.0,-5),Vector3(8.5,3.0,-5),Vector3(8.5,3.0,5),Vector3(-8.5,3.0,5)]
+	for i in 4: game.untai(kabel,glow,mid+pojok[i],mid+pojok[(i+1)%4],22 if i%2 == 0 else 12)
+	for i in 4: game.pot(box,mid+pojok[i]*Vector3(0.93,0,0.86)+Vector3.UP*0.2,i)
+	var n_tiang := int(walk/4.0)
+	for i in n_tiang+1:  # jembatan: tiang pancang, pagar, lampu
+		for x in [-1.25,1.25]:
+			var kaki := Vector3(c2.x+x,mid.y,shore+walk*i/maxi(n_tiang,1))
+			put(box,kaki,Vector3(0.18,3.2,0.18),"5a4330",0.0,Vector3(0,-0.6,0))
+			put(ball,kaki,Vector3.ONE*0.2,"ffd28a",0.0,Vector3(0,1.05,0))
+	for x in [-1.25,1.25]: put(box,Vector3(c2.x+x,mid.y+0.8,shore+walk*0.5),Vector3(0.07,0.07,walk),"c9a15a")
+	for x in [-7.0,0.0,7.0]:  # drum pelampung
+		for z in [-5.2,5.2]: put(box,mid,Vector3(2.2,0.6,0.9),"2f5c8a",0.0,Vector3(x,-0.45,z))
 	game.sign_at(mid+Vector3(0,3.0,-6.0),"Resto Apung Danau Bawah")
 	for i in 18:  # area renang berpelampung
 		var p := Vector2(c2.x-48.0,c2.y-r2_*0.6)+Vector2.from_angle(i*TAU/18.0)*13.0
@@ -246,9 +260,27 @@ func rangkiang(at: Vector3, yaw: float) -> void:
 	gonjong(at+Vector3(0,3.2,0),yaw,3.6,3.0,0.9)
 	block(at.x,at.z,1.1,1.1,yaw)
 
+func tiang(at: Vector3, tinggi: float) -> Vector3:
+	put(box,at,Vector3(0.12,tinggi+0.4,0.12),"6b4a2f",0.0,Vector3(0,tinggi*0.5-0.2,0))
+	return at+Vector3.UP*tinggi
+
+func umbul(at: Vector3, yaw: float, col: String) -> void:
+	tiang(at,5.0)
+	put(box,at,Vector3(0.55,3.0,0.03),col,yaw,Vector3(0.33,3.4,0))
+	put(box,at,Vector3(0.55,0.18,0.04),"f4efe2",yaw,Vector3(0.33,2.4,0))
+	put(ball,at,Vector3.ONE*0.22,"d9a62e",0.0,Vector3(0,5.05,0))
+
 func warung(at: Vector3, yaw: float, i: int) -> void:
 	var col: String = WARNA[i%5]
-	put(box,at,Vector3(4.6,0.2,3.4),"8a857a",yaw,Vector3(0,0.05,0))
+	put(box,at,Vector3(4.6,1.4,3.4),"8a857a",yaw,Vector3(0,-0.55,0))  # pondasi: tidak mengambang di lereng
+	var hadap := Transform3D(Basis(Vector3.UP,yaw),at)
+	for k in 8: put(box,at,Vector3(0.575,0.06,1.4),col if k%2 == 0 else "f4efe2",yaw,Vector3(-2.0125+k*0.575,2.4,2.05),Basis(Vector3.RIGHT,0.35))  # kanopi belang
+	for k in 8: put(box,at,Vector3(0.03,1.6,0.04),"8f5c36",yaw,Vector3(-1.75+k*0.5,0.9,-1.38))  # sambungan papan
+	put(box,at,Vector3(0.18,0.12,4.1),"5b3b25",yaw,Vector3(0,3.62,0))  # bubungan
+	put(box,at,Vector3(1.8,0.6,0.08),"23352c",yaw,Vector3(0,2.05,-1.36))  # papan menu
+	for k in 4: put(box,at,Vector3(1.3-(k%2)*0.4,0.04,0.02),"f4efe2",yaw,Vector3(-0.1,2.24-k*0.13,-1.31))
+	game.untai(kabel,glow,hadap*Vector3(-2.0,2.3,2.6),hadap*Vector3(2.0,2.3,2.6),10)
+	for x in [-2.5,2.5]: game.pot(box,hadap*Vector3(x,0,1.9),i+int(x))
 	for x in [-2.0,2.0]:
 		for z in [-1.4,1.4]: put(box,at,Vector3(0.14,2.6,0.14),"6b4a2f",yaw,Vector3(x,1.3,z))
 	put(prism,at,Vector3(5.0,1.0,4.0),col,yaw,Vector3(0,3.1,0))
@@ -256,7 +288,8 @@ func warung(at: Vector3, yaw: float, i: int) -> void:
 	put(box,at,Vector3(3.6,0.14,0.8),"c9a15a",yaw,Vector3(0,1.05,0.1))
 	put(box,at,Vector3(3.5,0.9,0.1),"7a5a34",yaw,Vector3(0,0.55,0.45))
 	for k in 9: put(box,at,Vector3(0.22,0.34,0.22),WARNA[(i+k)%6],yaw,Vector3(-1.5+k*0.37,1.3,-0.05))
-	put(box,at,Vector3(3.0,0.1,0.5),"6b4a2f",yaw,Vector3(0,0.5,2.2))
+	put(box,at,Vector3(3.0,0.1,0.5),"a9703c",yaw,Vector3(0,0.5,2.2))
+	for x in [-1.35,1.35]: put(box,at,Vector3(0.12,1.3,0.4),"5b3b25",yaw,Vector3(x,-0.18,2.2))  # kaki bangku
 	var turn := Basis(Vector3.UP,yaw)
 	var lot: Vector3 = at+turn*Vector3(1.0,0,0.6)
 	game.add_clearing(Vector2(lot.x,lot.z),4.8)
@@ -272,6 +305,11 @@ func gazebo(at: Vector3, i: int) -> void:
 	for x in [-1.8,1.8]:
 		for z in [-1.8,1.8]: put(box,at,Vector3(0.18,2.6,0.18),"6b4a30",0.0,Vector3(x,1.6,z))
 	put(prism,at,Vector3(4.8,1.3,4.8),"9a3b2e" if i%4 == 1 else "2f5f66",0.0,Vector3(0,3.5,0))
+	put(box,at,Vector3(4,1.4,4),"8a857a",0.0,Vector3(0,-0.6,0))
+	for z in [-1.8,1.8]:
+		put(box,at,Vector3(3.6,0.1,0.08),"c9a15a",0.0,Vector3(0,1.2,z))
+		for k in 8: put(box,at,Vector3(0.07,0.85,0.06),"a9825a",0.0,Vector3(-1.4+k*0.4,0.77,z))
+	put(box,at,Vector3(0.3,0.4,0.3),"5b3b25",0.0,Vector3(0,4.3,0))
 	folk(at+Vector3(-0.6,0.36,0),PI/2,1); folk(at+Vector3(0.6,0.36,0),-PI/2,1)
 	put(box,at,Vector3(2.4,0.05,1.8),WARNA[i%5],0.4,Vector3(4.5,0.1,0))
 	folk(at+Vector3(4.2,0.0,-0.4),0.3,1); folk(at+Vector3(4.9,0.0,0.6),-2.6,1)
@@ -307,6 +345,15 @@ func nagari() -> void:
 			var arm := node(shape([[bx(0.12 if h == 0 else 0.08,0.7 if h == 0 else 1.05,0.05),Vector3(0,0.35 if h == 0 else 0.52,0),"181818"]]),Vector3.ZERO,200.0,pivot)
 			hands.append([arm,h])
 	block(c.x,c.z,3.4,3.4)
+	for i in 8:  # untaian lampion dari Jam Gadang, umbul-umbul keliling
+		var a := i*TAU/8.0+0.4+TAU/16.0
+		var arah := Vector3(cos(a),0,sin(a))
+		var ujung := tiang(ground_at(c.x+arah.x*22.0,c.z+arah.z*22.0),4.0)
+		game.untai(kabel,glow,c+arah*2.3+Vector3.UP*8.2,ujung,24)
+		umbul(ground_at(c.x+arah.x*24.0,c.z+arah.z*24.0),-a,["c8382e","e0a82e","2f7a55","222222"][i%4])
+	for i in 4:
+		var a := i*PI/2+PI/4
+		game.pot(box,c+Vector3(cos(a)*5.6,0,sin(a)*5.6),i)
 	for i in 8:  # lapak pasar di dalam lingkar
 		var a := i*TAU/8.0+0.4
 		var p := Vector2(c.x,c.z)+Vector2.from_angle(a)*17.0
@@ -353,13 +400,19 @@ func ngarai() -> void:
 		var f := PrismMesh.new(); f.size = Vector3(0.5-i*0.1,0.9-i*0.15,0.3); f.material = fm
 		var o := MeshInstance3D.new(); o.mesh = f; o.position = fire+Vector3(sin(i*2.1)*0.2,0.5,cos(i*2.1)*0.2); o.rotation.y = i*1.1
 		o.visibility_range_end = 250.0; add_child(o); flames.append(o)
-	var glow := OmniLight3D.new(); glow.light_color = Color("ff9a3e"); glow.omni_range = 9.0; glow.position = fire+Vector3.UP*1.2
-	glow.distance_fade_enabled = true; glow.distance_fade_begin = 80.0; add_child(glow)
+	var cahaya := OmniLight3D.new(); cahaya.light_color = Color("ff9a3e"); cahaya.omni_range = 9.0; cahaya.position = fire+Vector3.UP*1.2
+	cahaya.distance_fade_enabled = true; cahaya.distance_fade_begin = 80.0; add_child(cahaya)
 	for i in 5:
 		var a := i*TAU/5.0
 		var p := fire+Vector3(sin(a)*2.1,0,cos(a)*2.1)
 		folk(ground_at(p.x,p.z),a+PI,1,false)
 	sign_(cx+14.0,cz,"Camping Ngarai",2.8)
+	game.untai(kabel,glow,tiang(ground_at(cx-15.0,cz-3.0),3.4),tiang(ground_at(cx,cz-2.0),3.4),18)
+	game.untai(kabel,glow,ground_at(cx,cz-2.0)+Vector3.UP*3.4,tiang(ground_at(cx+13.0,cz-3.0),3.4),16)
+	for i in 3:  # batang kayu tempat duduk di sekitar api
+		var a := i*TAU/3.0+0.5
+		var p := fire+Vector3(sin(a)*2.8,0,cos(a)*2.8)
+		put(box,ground_at(p.x,p.z),Vector3(1.7,0.36,0.36),"6b4a2f",a,Vector3(0,0.18,0))
 	# Lobang Jepang di kaki tebing selatan
 	var tx := -222.0; var tz := S.river_z(tx)-39.0
 	var at := ground_at(tx,tz)

@@ -12,6 +12,7 @@ var spots: Array[Vector2] = []  # benda di darat, untuk tes penempatan
 
 func _ready() -> void:
 	bake_depth()
+	pulau_marisa(Vector2(-250,130))
 	keramba(Vector2(-190,-30))
 	keramba(Vector2(-220,200))
 	tourist_boats()
@@ -19,6 +20,23 @@ func _ready() -> void:
 	coconuts()
 	picnic()
 	cart(Vector2(-14,95.6))
+
+# pulau kecil di tengah danau, seperti Pulau Marisa
+func pulau_marisa(mid: Vector2) -> void:
+	for e in [[Vector3(19,1.1,13.5),-2.35,"c2ad7a"],[Vector3(16,2.8,11),-2.3,"3f6b2c"]]:
+		var bola := SphereMesh.new(); bola.radius = 1.0; bola.height = 2.0
+		var o: MeshInstance3D = game.inst(bola,game.mat(Color(e[2])))
+		o.scale = e[0]; o.position = Vector3(mid.x,e[1],mid.y)
+	var pohon := [[],[],[]]
+	for i in 26:
+		var u := Vector2.from_angle(i*2.4)*sqrt((i+0.5)/26.0)*0.85
+		var y := -2.3+2.8*sqrt(1.0-u.length_squared())-0.25
+		var k: float = 0.55+game.hash2(i,191)*0.45
+		var jenis := 2 if u.length() > 0.65 else i%2
+		pohon[jenis].append([Transform3D(Basis(Vector3.UP,i*1.7).scaled(Vector3.ONE*k),Vector3(mid.x+u.x*16.0,y,mid.y+u.y*11.0)),Color.WHITE])
+	for j in 3:
+		var mesh: ArrayMesh = game.broad(j*2) if j < 2 else game.palm(0)
+		game.batch(mesh,game.tree_mat(),pohon[j],"",0,900.0)
 
 func bake_depth() -> void:
 	var w := 128; var h := 208
@@ -53,7 +71,7 @@ func keramba(mid: Vector2) -> void:
 		for z in [-0.9,0.9]: add(list,Vector3(mid.x+4.6+x,-1.2,mid.y+z),Vector3(0.12,1.4,0.12),"72503a")
 	add(list,Vector3(mid.x+4.6,-1.86,mid.y),Vector3(2.4,0.14,2.2),"83603f")
 	add(list,Vector3(mid.x+4.6,-0.4,mid.y),Vector3(2.7,0.2,2.5),"8a3f2c")
-	game.batch(BoxMesh.new(),plain(),list,"",0,500.0)
+	game.batch(game.bulat(),game.bulat_mat(true),list,"",0,500.0)
 	game.round_blocks.append([mid,4.6])
 
 func boat_mesh(paint: String) -> ArrayMesh:
@@ -145,7 +163,7 @@ func picnic() -> void:
 			people.append(o)
 		game.round_blocks.append([p,1.5]); spots.append(p)
 		n += 1
-	game.batch(BoxMesh.new(),plain(),list,"clutter")
+	game.batch(game.bulat(),game.bulat_mat(true),list,"clutter")
 
 # gerobak jajanan dengan lampu
 func cart(p: Vector2) -> void:
@@ -158,8 +176,11 @@ func cart(p: Vector2) -> void:
 	for x in [-0.75,0.75]:
 		add(list,at+Vector3(x,1.6,0),Vector3(0.06,1.1,0.06),"d8d8d4")
 		add(list,at+Vector3(x*0.8,0.3,0.45),Vector3(0.55,0.55,0.1),"222222")
+	for k in 6: add(list,at+Vector3(-0.835+k*0.334,2.04,0.62),Vector3(0.334,0.2,0.04),"f4efe2" if k%2 == 0 else "c8382e")
+	for k in 5: add(list,at+Vector3(-0.56+k*0.28,1.4,0.36),Vector3(0.16,0.16,0.04),"b4773c")  # bakso di etalase
+	add(list,at+Vector3(1.05,0.9,0),Vector3(0.55,0.06,0.08),"d8d8d4")  # gagang dorong
 	add(glow,at+Vector3(0,1.98,0.3),Vector3(0.22,0.14,0.14),"ffc066")
-	game.batch(BoxMesh.new(),plain(),list,"clutter")
+	game.batch(game.bulat(),game.bulat_mat(true),list,"clutter")
 	game.batch(BoxMesh.new(),game.lamp_mat,glow,"clutter")
 	game.round_blocks.append([p,1.1]); spots.append(p)
 	game.sign_at(at+Vector3.UP*2.6,"Bakso & Es Kelapa")

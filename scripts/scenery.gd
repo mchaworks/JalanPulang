@@ -631,7 +631,7 @@ func scenery(dt: float) -> void:
 	day_t = fmod(day_t+dt,DAY_STEP*TIMES.size())
 	for boat in boats:  # perahu mengikuti ombak
 		var p: Vector3 = boat.position
-		boat.position.y = -1.9+wave(p.x,p.z)
+		boat.position.y = -1.97+wave(p.x,p.z)
 		boat.rotation.z = (wave(p.x+1.0,p.z)-wave(p.x-1.0,p.z))*0.5
 		boat.rotation.x = (wave(p.x,p.z-2.0)-wave(p.x,p.z+2.0))*0.25
 	# suara dan posisi hujan tiap frame
@@ -727,6 +727,8 @@ func apply_light(dt: float) -> void:
 	grass_mat.set_shader_parameter("glow",glow*0.7)
 	rain.emitting = rain_mix > 0.25
 	road_mat.roughness = lerpf(0.95,0.22,rain_mix); road_mat.metallic = 0.3*rain_mix
+	if _bulat_mat: _bulat_mat.set_shader_parameter("hujan",rain_mix)
+	for bm in _bulat_salinan: bm.set_shader_parameter("hujan",rain_mix)
 	road_mat.albedo_color = Color.WHITE.lerp(Color(0.65,0.65,0.7),rain_mix)
 	ground_mat.albedo_color = Color.WHITE.lerp(Color(0.72,0.74,0.76),rain_mix)
 	fireflies.emitting = night > 0.6 and weather != 2
@@ -777,7 +779,9 @@ func build_detail(plain: Material) -> void:
 	for i in 900:  # alang-alang dan teratai di danau
 		var q := lake_point(hash2(i,41)*TAU,38.0+hash2(i,42)*28.0)
 		var y := ground(q.x,q.y)
-		if y < -1.4 and i%5 == 0: part(pads,Vector3(q.x,-1.9,q.y),i,Vector3.ZERO,Vector3(0.6,0.03,0.6),"4f8a3a",false)
+		if y < -2.1 and i%5 == 0:
+			part(pads,Vector3(q.x,-1.94,q.y),i,Vector3.ZERO,Vector3(0.6,0.03,0.6),"4f8a3a",false)
+			if i%3 == 0: part(pads,Vector3(q.x,-1.94,q.y),i*2,Vector3(0,0.06,0),Vector3(0.16,0.1,0.16),"f2a0b8",false)  # bunga teratai
 		elif y > -2.5 and y < -1.2: part(reeds,Vector3(q.x,y,q.y),i,Vector3(0,0.7,0),Vector3(0.07,1.4+hash2(i,43),0.07),"7d8f3c",false)
 	batch(bulat(),bulat_mat(),paku,"clutter",0,32.0)
 	batch(bulat(),bulat_mat(),fine,"clutter")
@@ -1052,13 +1056,42 @@ func bulat() -> ArrayMesh:
 	_bulat = st.commit()
 	return _bulat
 
+var _bulat_salinan: Array[ShaderMaterial] = []
 func bulat_mat(srgb := false) -> ShaderMaterial:
 	if _bulat_mat == null:
 		var sh := Shader.new()
-		sh.code = "shader_type spatial; uniform bool srgb; void vertex(){ vec3 s = vec3(length(MODEL_MATRIX[0].xyz),length(MODEL_MATRIX[1].xyz),length(MODEL_MATRIX[2].xyz)); float r = min(0.06,0.45*min(s.x,min(s.y,s.z))); vec3 c = sign(VERTEX-NORMAL*0.25); VERTEX = (c*(s*0.5-r)+NORMAL*r)/s; } void fragment(){ vec3 c = COLOR.rgb; if (srgb && !OUTPUT_IS_SRGB) c = pow(c,vec3(2.2)); ALBEDO = c; ROUGHNESS = 0.95; }"
+		sh.code = """shader_type spatial;
+uniform bool srgb; uniform float hujan = 0.0; varying vec3 lp; varying flat vec3 sz;
+void vertex(){
+	vec3 s = vec3(length(MODEL_MATRIX[0].xyz),length(MODEL_MATRIX[1].xyz),length(MODEL_MATRIX[2].xyz));
+	float r = min(0.06,0.45*min(s.x,min(s.y,s.z)));
+	vec3 c = sign(VERTEX-NORMAL*0.25);
+	VERTEX = (c*(s*0.5-r)+NORMAL*r)/s;
+	sz = s; lp = VERTEX*s + vec3(fract(dot(MODEL_MATRIX[3].xyz,vec3(0.37,0.71,0.53)))*17.0);
+}
+float h(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
+float vn(vec2 p){ vec2 i = floor(p); vec2 f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); }
+void fragment(){
+	vec3 c = COLOR.rgb;
+	vec3 ax = (sz.x >= sz.y && sz.x >= sz.z) ? vec3(1,0,0) : (sz.z >= sz.y ? vec3(0,0,1) : vec3(0,1,0));  // serat ikut sisi terpanjang
+	float u = dot(lp,ax); float v = dot(lp,vec3(1.0)-ax);
+	float t = (vn(vec2(u,v)*14.0)-0.5)*0.14;  // cat dan kain
+	if (c.r > c.g*1.12 && c.g > c.b*1.1 && c.r < 0.75) {  // kayu: serat dan sambungan papan
+		t = (vn(vec2(u*1.6,v*38.0))-0.5)*0.45+(vn(vec2(u*5.0,v*11.0))-0.5)*0.22-step(fract(v/0.2),0.05)*0.3;
+	} else if (max(c.r,max(c.g,c.b))-min(c.r,min(c.g,c.b)) < 0.08 && c.r < 0.75) {  // batu, semen, besi
+		t = (vn(vec2(u,v)*23.0)-0.5)*0.32+(vn(vec2(u,v)*3.0)-0.5)*0.22;
+	}
+	c *= 1.0+t*(1.0-smoothstep(14.0,45.0,length(VERTEX)));
+	vec2 b = lp.xz+lp.y*0.3;
+	float lembap = smoothstep(0.56-0.3*hujan,0.72-0.3*hujan,vn(b*1.6)*0.7+vn(b*5.0)*0.3);  // basah makin luas saat hujan
+	c *= 1.0-0.2*lembap;
+	if (srgb && !OUTPUT_IS_SRGB) c = pow(c,vec3(2.2));
+	ALBEDO = c; ROUGHNESS = mix(0.92,0.18,lembap);
+}"""
 		_bulat_mat = ShaderMaterial.new(); _bulat_mat.shader = sh
 	if not srgb: return _bulat_mat
 	var m: ShaderMaterial = _bulat_mat.duplicate(); m.set_shader_parameter("srgb",true)
+	_bulat_salinan.append(m)
 	return m
 
 # tabung halus mengikuti lengkung tiga titik (koordinat lokal bangunan)
@@ -1088,8 +1121,26 @@ var teras_list: Array = []
 func teras(p: Vector3, h: float, front: float, x: float, y: float, z: float, lebar: float, dalam: float, warna: String) -> void:
 	part(teras_list,p,h+(0.0 if front > 0 else PI),Vector3(x,y,z*front),Vector3(dalam,0.45,lebar),warna,false)
 
-func atap_mat() -> StandardMaterial3D:
+var _genteng: ImageTexture
+# tekstur genteng dibuat di kode: baris bertumpuk, sambungan selang-seling
+func genteng() -> ImageTexture:
+	if _genteng == null:
+		var img := Image.create(64,64,false,Image.FORMAT_RGB8)
+		for y in 64:
+			for x in 64:
+				var baris := y/16
+				var k := 0.82+0.18*float(y%16)/15.0+(hash2(x/8+baris*11,baris)-0.5)*0.16
+				if y%16 < 2 or (x+(baris%2)*4)%8 == 0: k *= 0.68
+				img.set_pixel(x,y,Color(k,k,k))
+		img.generate_mipmaps()
+		_genteng = ImageTexture.create_from_image(img)
+	return _genteng
+
+func atap_mat(srgb := false) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new(); m.vertex_color_use_as_albedo = true; m.roughness = 0.9; m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.vertex_color_is_srgb = srgb; m.albedo_texture = genteng()
+	m.uv1_triplanar = true; m.uv1_world_triplanar = true; m.uv1_scale = Vector3.ONE*1.1
+	basah(m,0.35)
 	return m
 
 func segi(st: SurfaceTool, v: Array, terang: float) -> void:

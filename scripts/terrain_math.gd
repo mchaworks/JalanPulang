@@ -397,7 +397,7 @@ func ground(x: float, z: float) -> float:
 
 func wave(x: float, z: float) -> float:
 	var t := Time.get_ticks_msec()*0.001
-	return sin(x*0.35+t*1.1)*0.07+sin(z*0.55-t*0.8)*0.05
+	return sin(x*0.35+t*1.1)*0.035+sin(z*0.55-t*0.8)*0.025
 
 func water_level(x: float, z: float) -> float:
 	var sw := Sumbar.water(x,z)

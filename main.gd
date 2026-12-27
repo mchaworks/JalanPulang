@@ -10,11 +10,14 @@ func _ready() -> void:
 	var s := Sky.new(); s.sky_material = sky
 	s.radiance_size = Sky.RADIANCE_SIZE_32
 	env.background_mode = Environment.BG_SKY; env.sky = s  # kabut diatur fog_controller
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY; env.tonemap_mode = Environment.TONE_MAPPER_FILMIC; env.tonemap_exposure = 0.85; env.adjustment_enabled = true; env.adjustment_saturation = 1.18; env.adjustment_contrast = 1.07; env.ambient_light_energy = 0.6
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY; env.tonemap_mode = Environment.TONE_MAPPER_ACES; env.tonemap_white = 6.0; env.tonemap_exposure = 0.85; env.adjustment_enabled = true; env.adjustment_saturation = 1.08; env.adjustment_contrast = 1.02; env.ambient_light_energy = 0.6
+	# bloom (setara UnrealBloomPass 0.32): lampu, lampion, dan kilau air berpendar
+	env.glow_enabled = true; env.glow_intensity = 0.32; env.glow_strength = 1.0; env.glow_bloom = 0.0; env.glow_hdr_threshold = 0.9
 	var we := WorldEnvironment.new(); we.environment = env; add_child(we)
 	sun.rotation_degrees = Vector3(-28,35,0); sun.shadow_enabled = true; sun.light_color = Color("ffe2ae")
 	sun.directional_shadow_max_distance = 40; add_child(sun)
 	build_world(); set_weather()
+	preload("res://scripts/env/ao.gd").pasang(cam)
 	await get_tree().process_frame
 	body = load("res://motor.glb").instantiate(); bike.add_child(body); add_child(bike)
 	Merge.optimize(body,"motor")
