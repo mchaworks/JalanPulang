@@ -16,6 +16,7 @@ func scenery_start() -> void:
 	polisi_tidur()
 	commit()
 	build_stars()
+	preload("res://scripts/world/dekor.gd").build(self)
 
 func scenery(dt: float) -> void:
 	super(dt)
