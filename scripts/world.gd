@@ -580,7 +580,7 @@ func update_grass(at: Vector3) -> void:
 	var c := Vector2i(floori(at.x/16),floori(at.z/16))
 	# sisir seluruh petak rumput hanya saat pemain pindah petak: 25 panggilan dictionary
 	# tiap frame tidak ada gunanya kalau pemainnya tidak bergerak
-	if c != grass_at:
+	if c != grass_at and grass_task < 0:
 		grass_at = c
 		for k in grass.keys():
 			if maxi(absi(k.x-c.x),absi(k.y-c.y)) > grass_r:
@@ -597,6 +597,7 @@ func update_grass(at: Vector3) -> void:
 		if not WorkerThreadPool.is_task_completed(grass_task): return
 		WorkerThreadPool.wait_for_task_completion(grass_task); grass_task = -1
 		commit_grass(c)
+		grass_at = Vector2i(1 << 30,1 << 30)
 
 var grass_at := Vector2i(1 << 30,1 << 30)  # petak yang sedang dipakai
 
