@@ -32,7 +32,11 @@ func run() -> void:
 	# benda berdiri di tanah yang digambar, bukan di rumus aslinya
 	var gap := 0.0
 	for c in [Vector2i(3,4),Vector2i(6,6),Vector2i(8,7)]:
-		var mesh: Array = g.chunk_data(c.x,c.y)["near"]
+		var x0: float = -1350.0+c.x*225; var z0: float = -1350.0+c.y*225
+		var h := PackedFloat32Array(); h.resize(33*33)
+		for i in 33:
+			for j in 33: h[i*33+j] = g.hgt_raw(x0+(i-1)*7.5,z0+(j-1)*7.5)
+		var mesh: Array = g.chunk_arrays(h,x0,z0,1,6.0)
 		var v: PackedVector3Array = mesh[Mesh.ARRAY_VERTEX]
 		var idx: PackedInt32Array = mesh[Mesh.ARRAY_INDEX]
 		for t in range(0,30*30*6,3):  # segitiga permukaan saja, tanpa rok tepi

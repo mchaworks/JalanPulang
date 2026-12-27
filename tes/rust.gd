@@ -33,14 +33,15 @@ func _init() -> void:
 				var d: Dictionary = t.chunk_data(cx,cz)
 				mesh_times[k] += Time.get_ticks_usec()-start
 				meshes.append(d)
-			for key in ["near","far"]:
-				var a: Array = meshes[0][key]; var b: Array = meshes[1][key]
-				if a[Mesh.ARRAY_INDEX] != b[Mesh.ARRAY_INDEX] or a[Mesh.ARRAY_VERTEX].size() != b[Mesh.ARRAY_VERTEX].size():
-					bad += 1; continue
-				for i in a[Mesh.ARRAY_VERTEX].size():
-					var c: Color = a[Mesh.ARRAY_COLOR][i]; var e: Color = b[Mesh.ARRAY_COLOR][i]
-					if a[Mesh.ARRAY_VERTEX][i].distance_to(b[Mesh.ARRAY_VERTEX][i]) > 0.01 or a[Mesh.ARRAY_NORMAL][i].distance_to(b[Mesh.ARRAY_NORMAL][i]) > 0.01 or absf(c.r-e.r)+absf(c.g-e.g)+absf(c.b-e.b) > 0.01:
-						bad += 1
+			# klipmap: yang dipakai game adalah tinggi dan warna tiap titik
+			var ta: PackedFloat32Array = meshes[0]["tinggi"]; var tb: PackedFloat32Array = meshes[1]["tinggi"]
+			var wa: PackedColorArray = meshes[0]["warna"]; var wb: PackedColorArray = meshes[1]["warna"]
+			if ta.size() != tb.size() or wa.size() != wb.size():
+				bad += 1; continue
+			for i in ta.size():
+				if absf(ta[i]-tb[i]) > 0.01: bad += 1
+			for i in wa.size():
+				if absf(wa[i].r-wb[i].r)+absf(wa[i].g-wb[i].g)+absf(wa[i].b-wb[i].b) > 0.01: bad += 1
 	print("titik mesh berbeda: ",bad)
 	print("144 petak: GDScript %.0f ms, Rust %.0f ms" % [mesh_times[0]/1000.0, mesh_times[1]/1000.0])
 	var ok := worst < 0.01 and bad == 0
