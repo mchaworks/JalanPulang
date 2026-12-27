@@ -14,12 +14,20 @@ var road_cells := {}; var waters: Array = []; var canyon := PackedVector2Array()
 const Nav := preload("res://scripts/nav.gd")
 const PEDALS := ["gas","rem","blk","angkat"]
 var dest := -1; var map_roads: Array = []
-var big := false; var here_name := ""
+var big := false; var here_name := ""; var place_t := 0.0
+# buttons() dipanggil puluhan kali tiap detik (gambar + sentuh). Rect-nya hanya berubah
+# kalau ukuran layar, skala tombol, atau tangan kiri berubah: simpan, jangan rakit ulang.
+var btn_cache := {}; var btn_key := Vector3.ZERO
+var held_cache := {}  # tombol yang sedang ditekan, disegarkan tiap frame
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT); mouse_filter = MOUSE_FILTER_IGNORE
 
 func buttons() -> Dictionary:
+	var key := Vector3(size.x,size.y,game.btn_scale)
+	if btn_key == key and btn_cache.size() > 0 and btn_hand == game.left_handed and btn_foot == game.foot:
+		return btn_cache
+	btn_key = key; btn_hand = game.left_handed; btn_foot = game.foot
 	var s := size; var b := {}
 	for i in ICONS.size(): b[ICONS[i]] = Rect2(12+i*52,10,44,44)
 	b["map"] = Rect2(s.x-58-MAP_R,56-MAP_R,MAP_R*2,MAP_R*2)
@@ -33,8 +41,16 @@ func buttons() -> Dictionary:
 	else:
 		for i in PEDALS.size(): b[PEDALS[i]] = put.call(82+i*80,86,72,72)
 		b["act"] = put.call(100,142,90,42)
+	btn_cache = b
 	return b
-func held(k: String) -> bool: return k in touches.values()
+var btn_hand := false; var btn_foot := false
+
+# tombol yang ditekan dikumpulkan sekali tiap frame; sebelumnya tiap tombol menyisir
+# seluruh daftar sentuhan sendiri-sendiri
+func refresh_held() -> void:
+	held_cache.clear()
+	for k in touches.values(): held_cache[k] = true
+func held(k: String) -> bool: return held_cache.has(k)
 func joy_center() -> Vector2:
 	var k: float = game.btn_scale
 	return Vector2(size.x-90*k if game.left_handed else 90*k,size.y-90*k)
@@ -319,6 +335,7 @@ func lake_shape() -> PackedVector2Array:
 
 func _process(d: float) -> void:
 	game.room_ui.place_talk(game.btn_scale,game.left_handed)
+	refresh_held()
 	for k in buttons():
 		press[k] = move_toward(press.get(k,0.0),1.0 if held(k) else 0.0,d*9.0)
 	shown_speed = lerpf(shown_speed,game.vel.length()*3.6,1.0-exp(-10.0*d))
@@ -326,9 +343,15 @@ func _process(d: float) -> void:
 	if big and follow and map_fingers.is_empty() and zoom > 1.0: pan = here_2d()
 	map_k = lerpf(map_k,lerpf(0.34,0.2,clampf(game.vel.length()/22.0,0.0,1.0)),1.0-exp(-2.0*d))  # makin kencang, makin luas
 	var pos_now: Vector3 = game.ppos if game.foot else game.pos
-	var found := ""
-	for place in places():
-		if Vector2(pos_now.x,pos_now.z).distance_to(place[1]) < 25.0: found = place[0]
+	# nama tempat terdekat tidak perlu dicari 60 kali per detik: 4 kali sudah lebih dari cukup
+	place_t -= d
+	var found := here_name
+	if place_t <= 0.0:
+		place_t = 0.25
+		found = ""
+		var flat := Vector2(pos_now.x,pos_now.z)
+		for place in places():
+			if flat.distance_squared_to(place[1]) < 625.0: found = place[0]
 	if found != here_name:
 		here_name = found
 		if found != "" and not game.in_menu: game.toast("Kamu tiba di "+found)

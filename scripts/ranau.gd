@@ -11,14 +11,25 @@ func scenery_start() -> void:
 	build_seminung()
 	scenery(0)
 
+# nilai terakhir yang dikirim ke shader: menulis ulang uniform yang sama tidak mengubah
+# apa pun di layar, tapi memaksa driver menyiapkan ulang materialnya
+var _puncak := Vector3.ZERO  # [haze, thick, light]
+
 func scenery(dt: float) -> void:
 	super(dt)
 	water_mat.set_shader_parameter("rain",rain_mix)
+	var thick := Fog.mountain_thick(fog_mix,rain_mix)
+	var light := clampf(0.2+sun.light_energy,0.2,1.0)
+	var haze := sky.sky_horizon_color
+	var now := Vector3(haze.r*1000.0+haze.g*10.0+haze.b,thick*1000.0,light*1000.0)
+	var changed := _puncak != now
+	_puncak = now
 	for m in peaks:
-		m.set_shader_parameter("haze",sky.sky_horizon_color)
-		m.set_shader_parameter("thick",Fog.mountain_thick(fog_mix,rain_mix))
+		if changed:
+			m.set_shader_parameter("haze",haze)
+			m.set_shader_parameter("thick",thick)
+			m.set_shader_parameter("light",light)
 		m.set_shader_parameter("sun_dir",sun.global_transform.basis.z)
-		m.set_shader_parameter("light",clampf(0.2+sun.light_energy,0.2,1.0))
 	water_mat.set_shader_parameter("sun_dir",sun.global_transform.basis.z)
 	water_mat.set_shader_parameter("sun_color",sun.light_color*sun.light_energy)
 

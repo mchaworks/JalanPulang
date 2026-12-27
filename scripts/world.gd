@@ -2,9 +2,16 @@ extends "res://scripts/terrain_math.gd"
 
 const Merge := preload("res://scripts/perf/mesh_merge.gd")
 
+# Material dibagi bersama, bukan dibuat baru tiap benda: 1 material = 1 state GPU,
+# dan material baru memaksa shader dikompilasi ulang di HP.
+var _mat_cache := {}
 func mat(c: Color, vc := false) -> StandardMaterial3D:
-	var m := StandardMaterial3D.new(); m.albedo_color = c; m.roughness = 0.95
+	var key := "%s|%s" % [c.to_html(),vc]
+	var m: StandardMaterial3D = _mat_cache.get(key)
+	if m: return m
+	m = StandardMaterial3D.new(); m.albedo_color = c; m.roughness = 0.95
 	m.vertex_color_use_as_albedo = vc; m.vertex_color_is_srgb = vc; m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_mat_cache[key] = m
 	return m
 
 func inst(mesh: Mesh, m: Material, shadow := false) -> MeshInstance3D:
@@ -157,6 +164,7 @@ func tree_palm() -> ArrayMesh:
 var kinds: Array = []
 
 func build_world() -> void:
+	work_begin()
 	build_branches()
 	ground_mat = mat(Color.WHITE,true)
 	road_mat = mat(Color.WHITE,true)
@@ -461,6 +469,7 @@ var roadside_done := false
 
 func build_vegetation() -> void:
 	await get_tree().process_frame
+	work_begin()
 	for i in 900:  # lahan bangunan tepi jalan harus sudah tercatat sebelum tanaman ditanam
 		if roadside_done: break
 		await get_tree().process_frame
@@ -468,7 +477,9 @@ func build_vegetation() -> void:
 	var cells := {}
 	for ix in range(-82,83):
 		gen_veg = (ix+82)/165.0
-		if ix%6 == 0: await get_tree().process_frame  # dicicil supaya game cepat terbuka
+		if work_full():  # dicicil sesuai jatah frame, bukan tiap 6 kolom
+			await get_tree().process_frame
+			work_begin()
 		for iz in range(-82,83):
 			var x := ix*14.0+hash2(ix,iz)*10.0-5.0
 			var z := iz*14.0+hash2(iz,ix+7)*10.0-5.0
@@ -501,11 +512,22 @@ func build_vegetation() -> void:
 	Sumbar.build(self)  # paling akhir: kebun teh dan pohon menghindari warung dan vila
 	gen_veg = 1.0
 
+# Satu MultiMesh per petak 225 m: batch kecil (banyak node) membebani CPU tiap frame,
+# batch besar (sedikit node) membuat culling tidak berguna. 225 m pas untuk keduanya.
+const TREE_CELL := 225.0
+
 func tree_cells(cells: Dictionary, mesh_for: Callable, group: String) -> void:
+	var packed := {}
 	for key in cells:
-		var list: Array = cells[key]
+		var k := Vector3i(floori(key.x*150.0/TREE_CELL),floori(key.y*150.0/TREE_CELL),key.z)
+		if not packed.has(k): packed[k] = []
+		packed[k].append_array(cells[key])
+	var meshes := {}
+	for key in packed:
+		if not meshes.has(key.z): meshes[key.z] = mesh_for.call(key)
+		var list: Array = packed[key]
 		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.use_colors = true; mm.mesh = mesh_for.call(key); mm.instance_count = list.size()
+		mm.use_colors = true; mm.mesh = meshes[key.z]; mm.instance_count = list.size()
 		for i in list.size():
 			mm.set_instance_transform(i,list[i])
 			var v := hash2(list[i].origin.x,list[i].origin.z)
@@ -524,12 +546,20 @@ func grass_list(k: Vector2i, count: int) -> Array:
 	var near := near_sites(mid.x,mid.y)
 	var river := river_dist(mid.x,mid.y) < 40
 	var gap := 16.0/count
+	# jangan buang rumput di dekat benda: sisir sekali per titik, bukan sekali per benda
+	var keep := []
+	for s in near:
+		var r: float = 0.0 if s["kind"] == "pole" else 9.5 if s["kind"] == "spbu" else 4.0
+		if r > 0.0: keep.append([s["p"],r])
 	for a in count:
 		for b in count:
 			var gx := k.x*16+a*gap+hash2(k.x*20+a,k.y*20+b)*gap; var gz := k.y*16+b*gap+hash2(k.y*20+b,k.x*20+a)*gap
 			var p := Vector2(gx,gz)
 			if road_dist(gx,gz) <= 6.5 or Sumbar.water(gx,gz) > -900.0 or lake_d(p) <= 62 or ranau_paved(p) or paved(p) or cleared(p,0.0,true) or (river and on_river(gx,gz)) or at_sea(gx,gz,12.0) or (absf(gx-105.0) < 10.0 and absf(gz-1899.0) < 10.0): continue
-			if near.any(func(s): return s["kind"] != "pole" and s["p"].distance_to(p) < (9.5 if s["kind"] == "spbu" else 4.0)): continue
+			var drop := false
+			for n in keep:
+				if p.distance_to(n[0]) < n[1]: drop = true; break
+			if drop: continue
 			list.append(Transform3D(Basis(Vector3.UP,hash2(a,b)*6),Vector3(gx,hgt(gx,gz),gz)))
 	return list
 
@@ -548,21 +578,27 @@ func commit_grass(c: Vector2i) -> void:
 
 func update_grass(at: Vector3) -> void:
 	var c := Vector2i(floori(at.x/16),floori(at.z/16))
-	for k in grass.keys():
-		if maxi(absi(k.x-c.x),absi(k.y-c.y)) > grass_r:
-			grass[k].queue_free(); grass.erase(k)
+	# sisir seluruh petak rumput hanya saat pemain pindah petak: 25 panggilan dictionary
+	# tiap frame tidak ada gunanya kalau pemainnya tidak bergerak
+	if c != grass_at:
+		grass_at = c
+		for k in grass.keys():
+			if maxi(absi(k.x-c.x),absi(k.y-c.y)) > grass_r:
+				grass[k].queue_free(); grass.erase(k)
+		for r in grass_r+1:
+			for i in range(-r,r+1):
+				for j in range(-r,r+1):
+					var k := c+Vector2i(i,j)
+					if grass.has(k): continue
+					grass_job = {"k":k,"n":grass_n}
+					grass_task = WorkerThreadPool.add_task(_grass_job.bind(grass_job))
+					return
 	if grass_task >= 0:
 		if not WorkerThreadPool.is_task_completed(grass_task): return
 		WorkerThreadPool.wait_for_task_completion(grass_task); grass_task = -1
 		commit_grass(c)
-	for r in grass_r+1:
-		for i in range(-r,r+1):
-			for j in range(-r,r+1):
-				var k := c+Vector2i(i,j)
-				if grass.has(k): continue
-				grass_job = {"k":k,"n":grass_n}
-				grass_task = WorkerThreadPool.add_task(_grass_job.bind(grass_job))
-				return
+
+var grass_at := Vector2i(1 << 30,1 << 30)  # petak yang sedang dipakai
 
 var _tree_mats: Array = []  # [dekat kamera, utuh, jauh]
 const TREE_CUT := "if (length(VERTEX) < 2.2) discard; "

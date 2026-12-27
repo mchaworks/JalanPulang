@@ -90,6 +90,7 @@ func apply_quality(v: int) -> void:
 	grass_mat.set_shader_parameter("fade",16.0*grass_r)
 	for k in grass.keys(): grass[k].queue_free()
 	grass.clear()
+	grass_at = Vector2i(1 << 30,1 << 30)  # paksa update_grass membangun ulang petak sekitarnya
 	var t := get_tree()
 	# petak pohon 150 m beradius ~106 m: ambang di bawah 160 m membuat pohon murahan muncul di sebelah pemain
 	var tree_lod := maxf(q[5],160.0)

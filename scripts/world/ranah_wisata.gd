@@ -503,13 +503,20 @@ func langit() -> void:
 		folk(foot,atan2(9.0,7.0),3)
 		kites.append([k,at,i])
 
+var water_sync: Array = []
+
+const WATER_KEYS := ["sky_color","sun_dir","sun_color","rain","murk"]
+
 func _process(dt: float) -> void:
 	t = fmod(Time.get_unix_time_from_system(),100000.0)
 	sync_t -= dt
 	if sync_t <= 0.0:  # warna air mengikuti langit danau utama
 		sync_t = 0.3
+		for i in WATER_KEYS.size():
+			water_sync.resize(WATER_KEYS.size())
+			water_sync[i] = game.water_mat.get_shader_parameter(WATER_KEYS[i])
 		for m in waters:
-			for k in ["sky_color","sun_dir","sun_color","rain","murk"]: m.set_shader_parameter(k,game.water_mat.get_shader_parameter(k))
+			for i in WATER_KEYS.size(): m.set_shader_parameter(WATER_KEYS[i],water_sync[i])
 		var now := Time.get_time_dict_from_system()
 		for h in hands:
 			h[0].rotation.z = -TAU*((now["hour"]%12+now["minute"]/60.0)/12.0 if h[1] == 0 else now["minute"]/60.0)

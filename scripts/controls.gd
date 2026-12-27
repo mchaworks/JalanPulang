@@ -99,16 +99,24 @@ func drive(dt: float) -> void:
 
 func blocked_at(n: Vector2, from: Vector2) -> bool:
 	if absf(n.x-105.0) < 9.5 and absf(n.y-1899.0) < 9.0: return true  # motor berhenti di luar masjid
-	if (n.length() > 1150 and not (n.y > 0.0 and n.y < 2242.0 and absf(n.x) < 430.0)) or (solid(n) and not solid(from)): return true
-	var maju := (n-from).normalized()*1.5  # tebing: naik > 1,8 m dalam 1,5 m
-	if road_dist(n.x,n.y) > 8.0 and ground(from.x+maju.x,from.y+maju.y)-ground(from.x,from.y) > 1.8: return true
+	if n.length() > 1150 and not (n.y > 0.0 and n.y < 2242.0 and absf(n.x) < 430.0): return true
+	var road := road_info(n.x,n.y)
+	# jauh dari aspal dan di luar jangkauan: tidak ada yang bisa ditabrak di sana
+	if road.x > 30.0 and n.length() > 1150.0 and (n.y < -20.0 or n.y > 2260.0 or absf(n.x) > 460.0): return false
+	if road.x < 24.0:
+		var info := solid_info(n.x,n.y)
+		if info.z > 0.0 and solid_info(from.x,from.y).z == 0.0: return true
+		var maju := (n-from).normalized()*1.5  # tebing: naik > 1,8 m dalam 1,5 m
+		if road.x > 8.0 and ground(from.x+maju.x,from.y+maju.y)-ground(from.x,from.y) > 1.8: return true
 	var depth := depth_at(n.x,n.y)
 	if depth > 1.1 and depth > depth_at(from.x,from.y): return true
-	var c := Vector2i(floori(n.x/4),floori(n.y/4))
-	for i in range(-1,2):  # batang di petak sebelah juga dihitung
-		for j in range(-1,2):
-			var key := c+Vector2i(i,j)
-			if trees.has(key) and n.distance_to(trees[key]) < 1.0 and n.distance_to(trees[key]) < from.distance_to(trees[key]): return true
+	# batang pohon: hanya diperiksa di dekat jalan; di hutan lebat ini yang paling mahal
+	if road.x < 24.0:
+		var c := Vector2i(floori(n.x/4),floori(n.y/4))
+		for i in range(-1,2):  # batang di petak sebelah juga dihitung
+			for j in range(-1,2):
+				var key := c+Vector2i(i,j)
+				if trees.has(key) and n.distance_to(trees[key]) < 1.0 and n.distance_to(trees[key]) < from.distance_to(trees[key]): return true
 	return false
 
 var dust: CPUParticles3D

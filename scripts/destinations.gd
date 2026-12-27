@@ -164,6 +164,7 @@ void fragment(){ ALBEDO = mix(base,tip,h*(0.5+tone)); NORMAL = (VIEW_MATRIX*vec4
 		var k := 0.6+noise(p.x/9,p.y/9)*0.8
 		sectors[int((mid.angle_to_point(p)+PI)/TAU*7.99)].append(Transform3D(Basis(Vector3.UP,hash2(i,113)*TAU).scaled(Vector3.ONE*k),Vector3(p.x,hgt(p.x,p.y),p.y)))
 	for list in sectors:
+		if list.is_empty(): continue  # petak kosong tidak perlu jadi simpul di pohon adegan
 		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_custom_data = true
 		mm.mesh = mesh; mm.instance_count = list.size()
 		for i in list.size():

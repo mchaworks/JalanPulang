@@ -18,7 +18,7 @@ func source(file: String, at: Vector3, far: float, db: float, when := 0, parent:
 	var stream = load(path); stream.loop = true
 	var p := AudioStreamPlayer3D.new(); p.stream = stream; p.position = at
 	p.unit_size = 6.0; p.max_distance = far; p.volume_db = -80.0; parent.add_child(p)
-	sources.append([p,when,db,0.0])
+	sources.append([p,when,db,0.0,-80.0])
 	return p
 
 # warung di desa: obrolan dan denting gelas, nada tiap warung sedikit beda
@@ -38,7 +38,11 @@ func update_sources(dt: float) -> void:
 		var on: bool = loaded and (s[1] == 3 or (weather != 2 and (s[1] == 0 or (s[1] == 1 and hour < 4) or (s[1] == 2 and hour >= 4))))
 		var near: bool = player.global_position.distance_to(ear) < player.max_distance+(8.0 if player.playing else 0.0)
 		s[3] = move_toward(s[3],1.0 if on else 0.0,dt*0.5)
-		player.volume_db = s[2]+linear_to_db(maxf(s[3],0.0001))
+		var db := s[2]+linear_to_db(maxf(s[3],0.0001))
+		# volume hanya ditulis kalau benar-benar berubah: puluhan sumber 3D tiap frame
+		# berarti puluhan pengaturan ulang mixer audio yang tidak ada gunanya
+		if absf(db-s[4]) > 0.05:
+			s[4] = db; player.volume_db = db
 		if near and s[3] > 0.0:
 			if not player.playing: player.play(randf()*player.stream.get_length())
 		elif player.playing: player.stop()

@@ -36,10 +36,16 @@ func update_camera(dt: float, at: Vector3) -> void:
 		var goal := at-f*dist+Vector3.UP*((1.1 if cam_mode == 2 else 2.1*(0.55+0.45*cam_dist/4.6))-look.y*2)
 		# kamera maju bila terhalang bangunan, pohon, atau bukit; mundurnya pelan supaya tidak melompat
 		var clear := 1.0
+		# hgt() di jalur ini mahal: 9 titik tiap frame. Selang 0,3 m cukup, tinggi bukit
+		# tidak berubah banyak dalam satu langkah sependek itu.
+		var probe_prev := Vector3.INF
+		var gy := 0.0
 		for i in range(2,11):
 			var probe := at.lerp(goal,i/10.0); var q := Vector2(probe.x,probe.z)
-			var cell := Vector2i(floori(q.x/4),floori(q.y/4)); var gy := hgt(q.x,q.y)
-			var blocked: bool = probe.y < gy+3.5 and (solid(q,true) or (trees.has(cell) and q.distance_to(trees[cell]) < 0.7))
+			if probe_prev == Vector3.INF or probe.distance_to(probe_prev) > 0.3: gy = hgt(q.x,q.y)
+			probe_prev = probe
+			var cell := Vector2i(floori(q.x/4),floori(q.y/4))
+			var blocked: bool = probe.y < gy+3.5 and (solid_tall(q) or (trees.has(cell) and q.distance_to(trees[cell]) < 0.7))
 			if blocked or probe.y < gy+0.25:
 				clear = (i-1)/10.0; break
 		cam_pull = clear if jumped or clear < cam_pull else move_toward(cam_pull,clear,dt*0.8)
@@ -56,7 +62,12 @@ func engine_sound() -> void:
 	var hz := 0.0 if foot else rpm/65.0
 	if foot or real_engine:
 		silence(engine); return
-	for i in engine.get_frames_available():
-		phase = fmod(phase+hz/22050.0,1.0)
-		var v := (phase-0.5)*(0.0 if foot else 0.12)
-		engine.push_frame(Vector2(v,v))
+	var frames := engine.get_frames_available()
+	if frames <= 0: return
+	var buf := PackedVector2Array(); buf.resize(frames)
+	# satu buffer sekali kirim, bukan satu panggilan per sampel
+	var amp := 0.0 if foot else 0.12
+	for i in frames:
+		phase = fmod(phase+hz/RATE,1.0)
+		buf[i] = Vector2.ONE*((phase-0.5)*amp)
+	engine.push_buffer(buf)

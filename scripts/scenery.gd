@@ -98,7 +98,12 @@ func batch_one(mesh: Mesh, m: Material, list: Array, group: String, shadow := 0,
 
 func build_roadside() -> void:
 	var boxes := []; var roofs := []; var lamps := []; var tops := []; var homes := []
+	var n := 0
 	for site in sites():
+		n += 1
+		if work_full():
+			await get_tree().process_frame
+			work_begin()
 		var p := road_point(site["a"],site["off"]); var h: float = site["h"]; var i: int = site["i"]
 		if site["kind"] == "pole":
 			part(boxes,p,h,Vector3(0,3,0),Vector3(0.18,6,0.18),"4a3b2c")
@@ -584,23 +589,34 @@ func build_wires(tops: Array) -> void:
 	inst(st.commit(),m)
 
 func rain_sound_start() -> void:
-	var gen := AudioStreamGenerator.new(); gen.mix_rate = 22050; gen.buffer_length = 0.15
+	var gen := AudioStreamGenerator.new(); gen.mix_rate = RATE; gen.buffer_length = 0.15
 	var p := AudioStreamPlayer.new(); p.stream = gen; p.volume_db = -14; add_child(p); p.play()
 	rain_audio = p.get_stream_playback()
 
+var _quiet := PackedVector2Array()  # dipakai ulang: tidak perlu alokasi baru tiap frame
 func silence(out: AudioStreamGeneratorPlayback) -> void:  # hemat CPU saat tidak ada suara
-	var quiet := PackedVector2Array(); quiet.resize(out.get_frames_available()); out.push_buffer(quiet)
+	if out == null: return
+	var n := out.get_frames_available()
+	if n <= 0: return
+	if _quiet.size() != n: _quiet.resize(n)  # membesar mengisi nol, mengecil memotong
+	out.push_buffer(_quiet)
 
 func rain_sound() -> void:
 	var target := 1.0 if weather == 2 else 0.0
 	if target == 0.0 and rain_gain <= 0.0:
 		silence(rain_audio); return
-	for i in rain_audio.get_frames_available():
+	var frames := rain_audio.get_frames_available()
+	if frames <= 0: return
+	var buf := PackedVector2Array(); buf.resize(frames)
+	# satu penyaring rendah + sesekali tetes; ditulis ke satu buffer sekaligus,
+	# bukan satu panggilan per sampel (ribuan panggilan per frame di HP)
+	for i in frames:
 		rain_gain = move_toward(rain_gain,target,0.00005)
 		rain_low += (randf_range(-1.0,1.0)-rain_low)*0.35
-		var drop_tick := randf_range(-0.6,0.6) if randf() < 0.002 else 0.0
-		var v := (rain_low*0.6+drop_tick)*rain_gain
-		rain_audio.push_frame(Vector2(v,v))
+		var v := rain_low*0.6*rain_gain
+		if randf() < 0.0006: v += randf_range(-0.6,0.6)*rain_gain
+		buf[i] = Vector2(v,v)
+	rain_audio.push_buffer(buf)
 
 func scenery_start() -> void:
 	await build_roadside()
@@ -637,12 +653,19 @@ func scenery(dt: float) -> void:
 	# suara dan posisi hujan tiap frame
 	if rain_audio: rain_sound()
 	rain.position = cam.position+Vector3.UP*7
-	for jet in jets:  # partikel CPU berhenti dihitung saat disembunyikan
-		jet.visible = jet.position.distance_squared_to(cam.position) < 160.0*160.0
+	# partikel CPU: hanya yang dekat yang dihitung; jaraknya diperiksa tiap 0,5 detik,
+	# bukan tiap frame (perahu air mancur tidak bergerak)
+	jet_t -= dt
+	if jet_t <= 0.0:
+		jet_t = 0.5
+		for jet in jets:
+			jet.visible = jet.position.distance_squared_to(cam.position) < 160.0*160.0
 	cover = move_toward(cover,[0.0,0.6,1.0,0.55][weather],dt*0.14)
 	rain_mix = move_toward(rain_mix,float(weather == 2),dt*0.18)
 	fog_mix = move_toward(fog_mix,float(weather == 3),dt*0.12)
 	apply_light(dt)
+
+var jet_t := 0.0
 
 # istirahat atau jam dari tuan rumah melompat: cahaya menyusul beberapa detik, bukan langsung ganti
 func follow_clock(dt: float) -> float:
@@ -658,6 +681,7 @@ const LAMPU_ASLI := 5
 var lampu_jalan: Array = []  # [posisi kepala lampu, sudut]
 var sorot: Array[SpotLight3D] = []
 var bercak_mat: StandardMaterial3D
+var bercak_nyala := false
 var sorot_pusat := Vector3.INF
 
 func siapkan_lampu_jalan() -> void:
@@ -687,8 +711,11 @@ func atur_lampu_jalan(terang: float) -> void:
 	if bercak_mat == null: return
 	var nyala := terang > 0.05
 	bercak_mat.albedo_color = Color(1.0,0.72,0.38,0.32*terang)
-	for o in get_tree().get_nodes_in_group("bercak"): o.visible = nyala
-	for s in sorot: s.visible = nyala; s.light_energy = terang*4.5
+	if nyala != bercak_nyala:  # 96 node: jangan disetel ulang tiap frame
+		bercak_nyala = nyala
+		for o in get_tree().get_nodes_in_group("bercak"): o.visible = nyala
+		for s in sorot: s.visible = nyala
+	for s in sorot: s.light_energy = terang*4.5
 	if not nyala or cam.position.distance_squared_to(sorot_pusat) < 64.0: return
 	sorot_pusat = cam.position
 	var urut := lampu_jalan.duplicate()
@@ -728,7 +755,7 @@ func apply_light(dt: float) -> void:
 	rain.emitting = rain_mix > 0.25
 	road_mat.roughness = lerpf(0.95,0.22,rain_mix); road_mat.metallic = 0.3*rain_mix
 	if _bulat_mat: _bulat_mat.set_shader_parameter("hujan",rain_mix)
-	for bm in _bulat_salinan: bm.set_shader_parameter("hujan",rain_mix)
+	if _bulat_srgb: _bulat_srgb.set_shader_parameter("hujan",rain_mix)
 	road_mat.albedo_color = Color.WHITE.lerp(Color(0.65,0.65,0.7),rain_mix)
 	ground_mat.albedo_color = Color.WHITE.lerp(Color(0.72,0.74,0.76),rain_mix)
 	fireflies.emitting = night > 0.6 and weather != 2
@@ -771,12 +798,18 @@ func build_detail(plain: Material) -> void:
 	var box := BoxMesh.new()
 	var flowers := []; var reeds := []; var pads := []
 	for i in 1400:  # bunga liar di tepi jalan
+		if i%50 == 0 and work_full():
+			await get_tree().process_frame
+			work_begin()
 		var a := hash2(i,31)*TAU
 		var p := road_point(a,(6.6+hash2(i,32)*5.0)*(1.0 if i%2 == 0 else -1.0))
 		if reserved(p.x,p.z,1.0) or depth_at(p.x,p.z) > -0.3 or road_dist(p.x,p.z) < 6.2: continue
 		part(flowers,p,a,Vector3(0,0.15,0),Vector3(0.03,0.3,0.03),"4f7a2c",false)
 		part(flowers,p,a,Vector3(0,0.33,0),Vector3(0.14,0.08,0.14),["f4e04d","f08a9b","ffffff","e8622c"][i%4],false)
 	for i in 900:  # alang-alang dan teratai di danau
+		if i%50 == 0 and work_full():
+			await get_tree().process_frame
+			work_begin()
 		var q := lake_point(hash2(i,41)*TAU,38.0+hash2(i,42)*28.0)
 		var y := ground(q.x,q.y)
 		if y < -2.1 and i%5 == 0:
@@ -1056,7 +1089,7 @@ func bulat() -> ArrayMesh:
 	_bulat = st.commit()
 	return _bulat
 
-var _bulat_salinan: Array[ShaderMaterial] = []
+var _bulat_srgb: ShaderMaterial
 func bulat_mat(srgb := false) -> ShaderMaterial:
 	if _bulat_mat == null:
 		var sh := Shader.new()
@@ -1090,9 +1123,9 @@ void fragment(){
 }"""
 		_bulat_mat = ShaderMaterial.new(); _bulat_mat.shader = sh
 	if not srgb: return _bulat_mat
-	var m: ShaderMaterial = _bulat_mat.duplicate(); m.set_shader_parameter("srgb",true)
-	_bulat_salinan.append(m)
-	return m
+	if _bulat_srgb == null:  # dulu satu salinan per pemanggilan: shader dikompilasi ulang tiap kali
+		_bulat_srgb = _bulat_mat.duplicate(); _bulat_srgb.set_shader_parameter("srgb",true)
+	return _bulat_srgb
 
 # tabung halus mengikuti lengkung tiga titik (koordinat lokal bangunan)
 func tabung(titik: Array, p: Vector3, h: float, jari: float, warna: String) -> void:

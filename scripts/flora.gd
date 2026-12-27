@@ -17,9 +17,13 @@ func can_place(x: float, z: float, r: float, max_slope := 0.6) -> bool:
 	return slope(x,z) <= max_slope
 
 func solid(p: Vector2, tall := false) -> bool:
-	for b in rock_grid.get(Vector2i(floori(p.x/16),floori(p.y/16)),[]):
-		if p.distance_to(b[0]) < b[1]: return true
-	return super.solid(p,tall)
+	if super.solid(p,tall): return true
+	var c := Vector2i(floori(p.x/16),floori(p.y/16))
+	for i in range(-1,2):
+		for j in range(-1,2):
+			for b in rock_grid.get(c+Vector2i(i,j),[]):
+				if p.distance_to(b[0]) < b[1]: return true
+	return false
 
 func block_rock(p: Vector2, r: float) -> void:
 	for i in range(-1,2):
@@ -157,7 +161,9 @@ func build_undergrowth() -> void:
 		"bunga0":[flower_clump("f4e04d"),"ffffff"], "bunga1":[flower_clump("f08a9b"),"ffffff"], "bunga2":[flower_clump("ffffff"),"ffffff"]}
 	var cells := {}
 	for ix in range(-92,93):
-		if ix%4 == 0: await get_tree().process_frame
+		if work_full():  # dicicil sesuai jatah frame, bukan tiap 4 kolom
+			await get_tree().process_frame
+			work_begin()
 		for iz in range(-92,93):
 			var x := ix*12.0+hash2(ix+3,iz)*11.0; var z := iz*12.0+hash2(iz,ix+9)*11.0
 			var roll := hash2(ix+71,iz+13); var pick := hash2(ix+19,iz+47)
@@ -182,10 +188,16 @@ func build_undergrowth() -> void:
 			var key := [kind,floori(x/150),floori(z/150)]
 			if not cells.has(key): cells[key] = []
 			var basis_t := Basis(Vector3.UP,pick*TAU*7.0).scaled(Vector3.ONE*size)
-			cells[key].append(Transform3D(basis_t,Vector3(x,base_y,z)))
+			cells[key].append([Transform3D(basis_t,Vector3(x,base_y,z)),kind])
 	# rumpun rapat tepi jalan: berkelompok, ada celah pandang
-	for path: PackedVector2Array in road_net():
+	var paths := road_net()
+	var seg := 0
+	for path: PackedVector2Array in paths:
 		for i in path.size()-1:
+			seg += 1
+			if work_full():
+				await get_tree().process_frame
+				work_begin()
 			var a: Vector2 = path[i]; var side := (path[i+1]-a).normalized().orthogonal()
 			for s: float in [-1.0,1.0]:
 				var n := hash2(a.x+s,a.y)
@@ -196,19 +208,33 @@ func build_undergrowth() -> void:
 				if not can_place(q.x,q.y,size*0.4): continue
 				var key := [kind,floori(q.x/150),floori(q.y/150)]
 				if not cells.has(key): cells[key] = []
-				cells[key].append(Transform3D(Basis(Vector3.UP,n*40.0).scaled(Vector3.ONE*size),Vector3(q.x,hgt(q.x,q.y)-0.05,q.y)))
+				cells[key].append([Transform3D(Basis(Vector3.UP,n*40.0).scaled(Vector3.ONE*size),Vector3(q.x,hgt(q.x,q.y)-0.05,q.y)),kind])
 	var m := StandardMaterial3D.new(); m.vertex_color_use_as_albedo = true; m.vertex_color_is_srgb = true
 	m.roughness = 1.0
+	# batch kecil digabung per petak 150 m: node MultiMesh jauh lebih sedikit, culling tetap jalan
+	var packed := {}
 	for key in cells:
-		var list: Array = cells[key]; var e: Array = lib[key[0]]
-		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = true
-		mm.mesh = e[0]; mm.instance_count = list.size()
-		for i in list.size():
-			var o: Vector3 = list[i].origin; var t := 0.85+hash2(o.x,o.z)*0.3
-			mm.set_instance_transform(i,list[i]); mm.set_instance_color(i,Color(e[1])*Color(t,t,t))
-		var node := MultiMeshInstance3D.new(); node.multimesh = mm; node.material_override = m; node.cast_shadow = 0
-		var lo := Vector2(list[0].origin.x,list[0].origin.z); var hi := lo
-		for t in list:
-			lo = lo.min(Vector2(t.origin.x,t.origin.z)); hi = hi.max(Vector2(t.origin.x,t.origin.z))
-		node.set_meta("r",lo.distance_to(hi)*0.5)
-		add_child(node); node.add_to_group("detail" if key[0] == "landmark" else "clutter")
+		var k := Vector2i(key[1],key[2])
+		if not packed.has(k): packed[k] = []
+		packed[k].append_array(cells[key])
+	cells = packed
+	for key in cells:
+		var list: Array = cells[key]
+		# satu mesh per jenis, dikelompokkan: warna instance dibagi rata, jadi bisa digabung
+		var groups := {}
+		for e in list:
+			if not groups.has(e[1]): groups[e[1]] = []
+			groups[e[1]].append(e[0])
+		for kind in groups:
+			var sub: Array = groups[kind]; var e2: Array = lib[kind]
+			var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_colors = true
+			mm.mesh = e2[0]; mm.instance_count = sub.size()
+			for i in sub.size():
+				var o: Vector3 = sub[i].origin; var t := 0.85+hash2(o.x,o.z)*0.3
+				mm.set_instance_transform(i,sub[i]); mm.set_instance_color(i,Color(e2[1])*Color(t,t,t))
+			var node := MultiMeshInstance3D.new(); node.multimesh = mm; node.material_override = m; node.cast_shadow = 0
+			var lo := Vector2(sub[0].origin.x,sub[0].origin.z); var hi := lo
+			for t in sub:
+				lo = lo.min(Vector2(t.origin.x,t.origin.z)); hi = hi.max(Vector2(t.origin.x,t.origin.z))
+			node.set_meta("r",lo.distance_to(hi)*0.5)
+			add_child(node); node.add_to_group("detail" if kind == "landmark" else "clutter")

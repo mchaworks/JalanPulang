@@ -244,7 +244,9 @@ func walker(from: Vector3, to: Vector3, phase: float) -> void:
 	for x in [-0.1,0.1]:
 		var o := solo(leg(skin),Color.WHITE,node); o.position = Vector3(x,0.86,0); legs.append(o)
 	node.position = from
-	walkers.append([node,legs[0],legs[1],from,to,phase])
+	# kotak batas rute + 110 m, dan sisa waktu jeda gerak (lihat scenery)
+	walkers.append([node,legs[0],legs[1],from,to,phase,
+		minf(from.x,to.x)-110.0,maxf(from.x,to.x)+110.0,minf(from.z,to.z)-110.0,maxf(from.z,to.z)+110.0,-1.0])
 
 func folk_commit() -> void:
 	var meshes := {}
@@ -289,9 +291,15 @@ func scenery(dt: float) -> void:
 	for w in walkers:
 		var node: Node3D = w[0]
 		var from: Vector3 = w[3]; var to: Vector3 = w[4]
-		var near := out and Geometry2D.get_closest_point_to_segment(Vector2(at.x,at.z),Vector2(from.x,from.z),Vector2(to.x,to.z)).distance_to(Vector2(at.x,at.z)) < 110.0
-		node.visible = near
+		# kotak batas rute + 110 m: membuang pejalan kaki yang jauh tanpa hitung ruas garis
+		var near := out and at.x > w[6] and at.x < w[7] and at.z > w[8] and at.z < w[9] \
+			and Geometry2D.get_closest_point_to_segment(Vector2(at.x,at.z),Vector2(from.x,from.z),Vector2(to.x,to.z)).distance_to(Vector2(at.x,at.z)) < 110.0
+		if node.visible != near: node.visible = near
 		if not near: continue
+		# badan berayun dari waktu, bukan dari delta: cukup 12 Hz, mata tidak melihat bedanya
+		w[10] = 1.0 if w[10] < 0.0 else w[10]-dt
+		if w[10] > 0.0: continue
+		w[10] = 1.0/12.0
 		var span := maxf(from.distance_to(to),1.0)
 		var s := fposmod((now+w[5])*1.1,span*2.0)
 		var back := s > span

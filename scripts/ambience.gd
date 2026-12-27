@@ -29,9 +29,17 @@ func _ready() -> void:
 func near(a: Vector2, b: Vector2, full: float, fade: float) -> float:
 	return 1.0-smoothstep(full,fade,a.distance_to(b))
 
+# Peramban jarak tidak perlu disetel tiap frame: suara bergerak jauh lebih lambat
+# daripada frame, dan ini menghemat puluhan panggilan per frame di HP.
+var mix_t := 0.0
+
 func _process(dt: float) -> void:
 	if not game.loaded: return
 	if game.real_engine: drive_sound(dt)
+	mix_t -= dt
+	if mix_t > 0.0: return
+	mix_t = 0.1
+	dt = 0.1  # selang tetap: peramban volume tidak perlu dihitung tiap frame
 	var at: Vector3 = game.ppos if game.foot else game.pos
 	var p := Vector2(at.x,at.z)
 	var hour := int(game.day_t/game.DAY_STEP)

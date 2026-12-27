@@ -185,15 +185,28 @@ func cart(p: Vector2) -> void:
 	game.round_blocks.append([p,1.1]); spots.append(p)
 	game.sign_at(at+Vector3.UP*2.6,"Bakso & Es Kelapa")
 
+var murk_now := -1.0
+var people_out := true
+
 func _process(_dt: float) -> void:
 	var now := fmod(Time.get_unix_time_from_system(),100000.0)
+	# perahu wisata ada di danau: tidak perlu dihitung saat pemain jauh di utara
+	var near: bool = Vector2(game.cam.position.x,game.cam.position.z).distance_to(game.LAKE) < 700.0
 	for i in cruisers.size():
 		var c: Array = cruisers[i]
 		var boat: Node3D = c[0]
+		boat.visible = near
+		if not near: continue
 		var angle: float = c[1]+now*c[2]
 		var p := boat_spot(angle,i); var next := boat_spot(angle+0.02,i)
 		boat.position.x = p.x; boat.position.z = p.y
 		boat.rotation.y = atan2(next.x-p.x,next.y-p.y)
 	var out: bool = int(game.day_t/game.DAY_STEP) < 5 and game.weather != 2
-	for o in people: o.visible = out
-	game.water_mat.set_shader_parameter("murk",clampf(maxf(game.fog_mix,game.rain_mix*0.8),0.0,1.0))
+	if out != people_out:
+		people_out = out
+		for o in people: o.visible = out
+	# nilai yang sama tidak perlu ditulis ulang ke shader tiap frame
+	var murk := clampf(maxf(game.fog_mix,game.rain_mix*0.8),0.0,1.0)
+	if absf(murk-murk_now) > 0.01:
+		murk_now = murk
+		game.water_mat.set_shader_parameter("murk",murk)

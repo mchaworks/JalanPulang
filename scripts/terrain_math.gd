@@ -1,5 +1,7 @@
 extends "res://scripts/game_state.gd"
 
+const LAKE := Vector2(-170,90)  # pusat Danau Ranau, dipakai di mana-mana
+
 func hash2(a: float, b: float) -> float:
 	var v := sin(a*127.1+b*311.7)*43758.5453
 	return v-floorf(v)
@@ -172,30 +174,80 @@ func add_box(c: Vector2, heading: float, half: Vector2, top: float) -> void:
 			if not box_grid.has(k): box_grid[k] = []
 			box_grid[k].append(box)
 
-# tall: hanya benda tinggi (dipakai kamera, supaya pagar rendah tidak menarik kamera)
-func solid(p: Vector2, tall := false) -> bool:
-	for b in box_grid.get(Vector2i(floori(p.x/8),floori(p.y/8)),[]):
-		if tall and b[3] < 1.6: continue
-		var d: Vector2 = p-b[0]; var h: float = b[1]; var half: Vector2 = b[2]
-		if absf(d.x*cos(h)-d.y*sin(h)) < half.x+0.25 and absf(d.x*sin(h)+d.y*cos(h)) < half.y+0.25: return true
-	if at_sea(p.x,p.y,130.0): return true
-	for block in round_blocks:
-		if p.distance_to(block[0]) < block[1]: return true
-	for block in RANAU_BLOCKS:
-		if block.has_point(p): return true
+# Dulu solid() menyisir semua round_blocks satu per satu (ratusan) tiap panggilan, dan
+# blocked_at() memanggilnya berkali-kali tiap frame. Sekarang dikelompokkan per petak 16 m.
+var rb_grid := {}
+var rb_built := 0
+
+func rb_rebuild() -> void:
+	rb_grid.clear()
+	for b in round_blocks:
+		var c := Vector2i(floori(b[0].x/16),floori(b[0].y/16))
+		if not rb_grid.has(c): rb_grid[c] = []
+		rb_grid[c].append(b)
+	rb_built = round_blocks.size()
+
+# dipanggil tiap pemeriksaan: satu perbandingan bilangan, bukan menyisir ratusan benda
+func rb_sync() -> void:
+	if rb_built != round_blocks.size(): rb_rebuild()
+
+# x = jarak ke jalan, y = tinggi permukaan, z = ada benda di titik ini
+func solid_info(x: float, z: float) -> Vector3:
+	rb_sync()
+	var p := Vector2(x,z)
+	if at_sea(x,z,130.0): return Vector3(999.0,0.0,1.0)
 	var edge := absf(p.length()-rr(p.angle()))
-	if river_dist(p.x,p.y) < 22 and edge > 5.2 and edge < 8: return true  # pagar jembatan
-	for s in near_sites(p.x,p.y):
+	if river_dist(x,z) < 22 and edge > 5.2 and edge < 8: return Vector3(999.0,0.0,1.0)  # pagar jembatan
+	var c := Vector2i(floori(x/16),floori(z/16))
+	var tall := 0.0
+	for i in range(-1,2):
+		for j in range(-1,2):
+			var key := c+Vector2i(i,j)
+			for b in rb_grid.get(key,[]):
+				if p.distance_to(b[0]) < b[1]: return Vector3(999.0,0.0,1.0)
+			for s in site_grid.get(key,[]):
+				var l := local_of(s,p)
+				if s["kind"] == "pole":
+					if l.length() < 0.45: return Vector3(999.0,0.0,1.0)
+				elif s["kind"] == "house":
+					if absf(l.x) < 2.0 and absf(l.y) < 2.7: return Vector3(999.0,0.0,1.0)
+				elif s["kind"] == "spbu":  # tiang kanopi dan pompa SPBU
+					if absf(absf(l.x)-3.0) < 0.5 and absf(absf(l.y)-4.0) < 0.5: return Vector3(999.0,0.0,1.0)
+					if absf(l.x) < 0.6 and absf(absf(l.y)-2.0) < 0.7: return Vector3(999.0,0.0,1.0)
+					if absf(l.x) < 2.5 and absf(l.y-8.0) < 1.75: return Vector3(999.0,0.0,1.0)  # kantor
+	for b in RANAU_BLOCKS:
+		if b.has_point(p): return Vector3(999.0,0.0,1.0)
+	for i in range(-1,2):
+		for j in range(-1,2):
+			for b in box_grid.get(Vector2i(floori(x/8)+i,floori(z/8)+j),[]):
+				var d: Vector2 = p-b[0]; var h: float = b[1]; var half: Vector2 = b[2]
+				if absf(d.x*cos(h)-d.y*sin(h)) < half.x+0.25 and absf(d.x*sin(h)+d.y*cos(h)) < half.y+0.25:
+					tall = maxf(tall,b[3])
+	return Vector3(0.0,0.0,tall)
+
+# bangunan tinggi saja: kamera tidak perlu tertarik pagar rendah
+func solid_tall(p: Vector2) -> bool:
+	rb_sync()
+	if at_sea(p.x,p.y,130.0): return true
+	for i in range(-1,2):
+		for j in range(-1,2):
+			for b in box_grid.get(Vector2i(floori(p.x/8)+i,floori(p.y/8)+j),[]):
+				if b[3] < 1.6: continue
+				var d: Vector2 = p-b[0]; var h: float = b[1]; var half: Vector2 = b[2]
+				if absf(d.x*cos(h)-d.y*sin(h)) < half.x+0.25 and absf(d.x*sin(h)+d.y*cos(h)) < half.y+0.25: return true
+	var c := Vector2i(floori(p.x/16),floori(p.y/16))
+	for i in range(-1,2):
+		for j in range(-1,2):
+			for b in rb_grid.get(c+Vector2i(i,j),[]):
+				if p.distance_to(b[0]) < b[1]: return true
+	for s in site_grid.get(c,[]):
+		if s["kind"] != "house": continue
 		var l := local_of(s,p)
-		if s["kind"] == "pole":
-			if l.length() < 0.45: return true
-		elif s["kind"] == "house":
-			if absf(l.x) < 2.0 and absf(l.y) < 2.7: return true
-		elif s["kind"] == "spbu":  # tiang kanopi dan pompa SPBU
-			if absf(absf(l.x)-3.0) < 0.5 and absf(absf(l.y)-4.0) < 0.5: return true
-			if absf(l.x) < 0.6 and absf(absf(l.y)-2.0) < 0.7: return true
-			if absf(l.x) < 2.5 and absf(l.y-8.0) < 1.75: return true  # kantor
+		if absf(l.x) < 2.0 and absf(l.y) < 2.7: return true
 	return false
+
+func solid(p: Vector2, tall := false) -> bool:
+	return solid_tall(p) if tall else solid_info(p.x,p.y).z > 0.0
 
 const SEA_A := 5.15  # arah pantai
 const SEA_Y := -14.0
@@ -341,10 +393,31 @@ func mesh_height(x: float, z: float) -> float:
 	var h1: float = mesh_vertex(i+1,j+1)
 	return h1+(mesh_vertex(i,j+1)-h1)*(1.0-u)+(mesh_vertex(i+1,j)-h1)*(1.0-v)
 
-# tinggi tempat benda berdiri
-func hgt(x: float, z: float) -> float:
+# hgt() dipanggil puluhan ribu kali saat dunia dibangun (tiap benda, tiap kaki, tiap rumput).
+# Hasilnya diingat per petak 4 m: di dalam satu petak tanah yang digambar praktis rata.
+const HGT_CELL := 4.0
+const HGT_LIMIT := 600000  # batas aman memori; lebih dari ini cache dilepas, bukan tumbuh terus
+var hgt_cache := {}
+var hgt_lock := Mutex.new()  # rumput dihitung di thread lain
+
+func hgt_cell(x: float, z: float) -> float:
+	var key := Vector2i(floori(x/HGT_CELL),floori(z/HGT_CELL))
+	hgt_lock.lock()
+	var found: Variant = hgt_cache.get(key)
+	hgt_lock.unlock()
+	if found != null: return float(found)
+	var y := hgt_exact(x,z)
+	if hgt_cache.size() < HGT_LIMIT:
+		hgt_lock.lock(); hgt_cache[key] = y; hgt_lock.unlock()
+	return y
+
+func hgt_exact(x: float, z: float) -> float:
 	var road := road_info(x,z)
 	return road.y if road.x < 6.0 else mesh_height(x,z)
+
+# tinggi tempat benda berdiri
+func hgt(x: float, z: float) -> float:
+	return hgt_cell(x,z)
 
 # titik terendah di bawah benda lebar, supaya sisi bawah lereng tidak menggantung
 func footing(x: float, z: float, r: float) -> float:

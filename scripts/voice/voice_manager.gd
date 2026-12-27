@@ -159,8 +159,10 @@ func receive_relay(id: String, data: String) -> void:
 	var out: AudioStreamGeneratorPlayback = v["player"].get_stream_playback()
 	var bytes := Marshalls.base64_to_raw(data)
 	if out.get_frames_available() < bytes.size(): return
-	for b in bytes:
-		var s := decode(b); out.push_frame(Vector2(s,s))
+	var buf := PackedVector2Array(); buf.resize(bytes.size())
+	for i in bytes.size():
+		var s := decode(bytes[i]); buf[i] = Vector2(s,s)
+	out.push_buffer(buf)
 
 func _exit_tree() -> void:
 	_disconnect_livekit()

@@ -69,7 +69,7 @@ func social_start() -> void:
 	photo_bar.grow_horizontal = Control.GROW_DIRECTION_BOTH; photo_bar.offset_top = -52
 	kamera = Kamera.new(); kamera.visible = false; layer.add_child(kamera); layer.move_child(kamera,0)
 	kamera.jepret.connect(snap); kamera.selesai.connect(func(): set_photo(false))
-	var gen := AudioStreamGenerator.new(); gen.mix_rate = 22050; gen.buffer_length = 0.15
+	var gen := AudioStreamGenerator.new(); gen.mix_rate = RATE; gen.buffer_length = 0.15
 	var p := AudioStreamPlayer.new(); p.stream = gen; p.volume_db = -12; add_child(p); p.play()
 	radio = p.get_stream_playback()
 	var skin := Ui.theme()
@@ -224,17 +224,32 @@ func play_radio() -> void:
 	var frames := radio.get_frames_available()
 	if station == 0:
 		silence(radio); return
+	if frames <= 0: return
 	var now := Time.get_unix_time_from_system()
+	var buf := PackedVector2Array(); buf.resize(frames)
+	# satu buffer sekali kirim; nada dan pembusukan diambil dari tabel per ketukan,
+	# bukan dua hash + pow + exp untuk tiap sampel
+	if radio_table.is_empty():
+		radio_table.resize(256)
+		for k in 256: radio_table[k] = exp(-3.0*k/256.0)
+	var beat := -1; var freq := 0.0
+	var step := 1.0/(tempo*RATE)
+	var frac := fmod(now,tempo)/tempo
 	for i in frames:
-		var v := 0.0
-		if station > 0:
-			var t := now+i/22050.0
-			var beat := int(t/tempo)
-			var n: int = steps[int(hash2(beat%64,station)*6.0)%6]
+		var b := int((now+i/RATE)/tempo)
+		if b != beat:
+			beat = b
+			var n: int = steps[int(hash2(b%64,station)*6.0)%6]
 			var base := 220.0 if station != 2 else 165.0
-			radio_phase = fmod(radio_phase+base*pow(2.0,n/12.0)/22050.0,1.0)
-			v = sin(radio_phase*TAU)*0.25*exp(-3.0*fmod(t,tempo)/tempo)
-		radio.push_frame(Vector2(v,v))
+			freq = base*pow(2.0,n/12.0)
+			frac = fmod(now+i/RATE,tempo)/tempo
+		radio_phase = fmod(radio_phase+freq/RATE,1.0)
+		var idx := int(frac*256.0) & 255
+		buf[i] = Vector2.ONE*(sin(radio_phase*TAU)*0.25*radio_table[idx])
+		frac += step
+	radio.push_buffer(buf)
+
+var radio_table := PackedFloat32Array()  # pembusukan nada radio, dihitung sekali
 
 var spot_sites: Array = []
 
