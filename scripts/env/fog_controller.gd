@@ -15,6 +15,10 @@ func density(base: float, mist: float, cover: float, rain: float, fog: float, ex
 	# langit ikut tertutup saat kabut/hujan, supaya cakrawala menyatu dengan lanskap
 	env.fog_sky_affect = clampf(fog*0.85+rain*0.35,0.0,0.9)
 
+# pendar matahari pada kabut bawaan
+func matahari(v: float) -> void:
+	env.fog_sun_scatter = v
+
 func tint(horizon: Color) -> void:
 	env.fog_light_color = horizon
 

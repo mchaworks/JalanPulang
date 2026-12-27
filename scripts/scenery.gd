@@ -751,6 +751,14 @@ func apply_light(dt: float) -> void:
 			mist = maxf(mist,1.0-smoothstep(spot[1]*0.5,spot[1],p.distance_to(spot[0])))
 	fog_ctl.density(lerpf(a[6],b[6],w)*0.55,mist*morning,cover,rain_mix,fog_mix,fog_extra)
 	env.ambient_light_energy = lerpf(a[7],b[7],w)
+	# hamburan atmosfer: warna ikut langit dan matahari, menipis saat kabut atau hujan
+	fog_ctl.matahari(0.18*(1.0-cover)*(1.0-fog_mix))
+	if udara:
+		var cakrawala: Color = sky.sky_horizon_color
+		udara.set_shader_parameter("udara",cakrawala.lerp(sky.sky_top_color,0.45))
+		udara.set_shader_parameter("surya",cakrawala.lerp(sun.light_color,0.6*clampf(sun.light_energy,0.0,1.0)))
+		udara.set_shader_parameter("arah_surya",sun.global_transform.basis.z)
+		udara.set_shader_parameter("tebal",0.4*(1.0-fog_mix)*(1.0-rain_mix*0.7)*(1.0-cover*0.4))
 	var night := lerpf(a[8],b[8],w)
 	var lamps := maxf(night,maxf(rain_mix*0.35,fog_mix*0.5))
 	lamp_mat.emission_energy_multiplier = night*2.0+(lamps-night)

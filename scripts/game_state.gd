@@ -9,6 +9,7 @@ var spion_t := -1.0  # >= 0 selama animasi spion (kiri dulu, lalu kanan)
 var foot := true; var fallen := false; var ppos := Vector3(603,0,-1); var pyaw := 0.876
 var hud_fade := true; var in_menu := false; var menu_t := 0.0; var cam_mode := 1; var look := Vector2.ZERO; var assist := true; var wet := false
 var bike := Node3D.new(); var body: Node3D; var ped: Node3D; var cam := Camera3D.new()
+var udara: ShaderMaterial  # hamburan atmosfer (scripts/env/ao.gd)
 var sun := DirectionalLight3D.new(); var env := Environment.new(); var sky := preload("res://scripts/env/painted_sky.gd").new()
 var hud; var grass := {}; var grass_mesh: ArrayMesh; var mates := {}; var tick := 0.0
 var grass_r := 3; var grass_n := 20; var terrain_lod := 400.0; var fog_extra := 0.0

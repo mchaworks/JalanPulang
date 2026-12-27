@@ -22,6 +22,7 @@ void sky() {
 		sun_col = LIGHT0_COLOR*min(LIGHT0_ENERGY, 1.0)*opacity;
 	}
 	col += sun_col*(pow(sun, 8.0)*0.16 + pow(sun, 90.0)*0.3);
+	col += sun_col*pow(1.0 - up, 6.0)*sun*sun*sun*0.22; // pendar cakrawala di sisi matahari
 	float el = asin(up)/radians(50.0);
 	if (EYEDIR.y > 0.0 && el < 1.0) {
 		vec4 c = textureLod(clouds, vec2(atan(EYEDIR.x, -EYEDIR.z)/TAU + 0.5, 1.0 - el), 0.0);

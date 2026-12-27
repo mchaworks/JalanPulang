@@ -1,3 +1,4 @@
+# Juga hamburan atmosfer (perspektif udara): sekali jalan dengan AO, tanpa pass tambahan.
 # Ambient occlusion layar penuh (gaya GTAO/SSAO) dari depth buffer; renderer Compatibility tidak punya SSAO bawaan.
 static func pasang(cam: Camera3D) -> MeshInstance3D:
 	var sh := Shader.new()
@@ -5,6 +6,8 @@ static func pasang(cam: Camera3D) -> MeshInstance3D:
 render_mode unshaded, blend_mix, depth_test_disabled, depth_draw_never, cull_disabled, fog_disabled;
 uniform sampler2D depth_tex : hint_depth_texture, filter_nearest, repeat_disable;
 uniform float radius = 0.7; uniform float kuat = 1.6;
+uniform vec3 udara : source_color; uniform vec3 surya : source_color;
+uniform vec3 arah_surya = vec3(0.0,1.0,0.0); uniform float tebal = 0.0;
 void vertex(){ POSITION = vec4(VERTEX.xy,1.0,1.0); }
 vec3 posisi(vec2 uv, mat4 inv){
 	vec3 ndc = vec3(uv,textureLod(depth_tex,uv,0.0).r)*2.0-1.0;
@@ -29,7 +32,18 @@ void fragment(){
 		}
 		occ = clamp(occ/8.0*kuat,0.0,0.6)*(1.0-smoothstep(35.0,60.0,jauh));
 	}
-	ALBEDO = vec3(0.0); ALPHA = occ;
+	// makin jauh makin menyatu dengan warna langit, hangat ke arah matahari; langit tidak disentuh
+	float d0 = textureLod(depth_tex,SCREEN_UV,0.0).r;
+	float kabut = 0.0; vec3 warna = vec3(0.0);
+	if (jauh > 60.0 && d0 > 0.000001 && d0 < 0.999999) {
+		vec3 arah = normalize(mat3(INV_VIEW_MATRIX)*p);
+		float mu = max(dot(arah,arah_surya),0.0);
+		float rendah = 1.0-smoothstep(0.0,0.35,arah.y);
+		kabut = (1.0-exp(-(jauh-60.0)*0.0012))*tebal*mix(0.6,1.0,rendah);
+		warna = mix(udara,surya,mu*mu*mu*0.75);
+	}
+	float a = 1.0-(1.0-occ)*(1.0-kabut);
+	ALBEDO = warna*kabut/max(a,0.0001); ALPHA = a;
 }"""
 	var m := ShaderMaterial.new(); m.shader = sh; m.render_priority = -127
 	var quad := QuadMesh.new(); quad.size = Vector2(2,2); quad.material = m

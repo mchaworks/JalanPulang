@@ -27,7 +27,7 @@ func _ready() -> void:
 	anim_naik = preload("res://scripts/naik_motor.gd").new(); anim_naik.game = self; body.add_child(anim_naik)
 	await get_tree().process_frame
 	build_world(); set_weather()
-	preload("res://scripts/env/ao.gd").pasang(cam)
+	udara = preload("res://scripts/env/ao.gd").pasang(cam).mesh.surface_get_material(0)
 	var spion := preload("res://scripts/spion.gd").new(); spion.game = self; parts["front"].add_child(spion)
 	await get_tree().process_frame
 	await scenery_start()
