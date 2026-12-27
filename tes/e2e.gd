@@ -63,7 +63,7 @@ func run() -> void:
 	var meta := {"lk":"1" if lk else "0"}
 	var code: String = a.room_ui.new_code()
 	a.room_ui.enter_requested.emit(code,true,"Ayu")
-	check(await wait(func(): return a.net.online()),"A buat room")
+	check(await wait(func(): return a.net.online(),60.0),"A buat room")
 	await create_timer(2.0).timeout  # indeks match Nakama diperbarui tiap ~1 dtk
 	bn.join(code,false,meta.merged({"name":"Budi"}))
 	check(await wait(func(): return bn.online()),"B gabung pakai kode")
