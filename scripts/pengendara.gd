@@ -75,9 +75,9 @@ func _pasang(setir: int, kaki: int, bungkuk: int, gas: int) -> void:
 					p["genggam"][k] = Vector3.INF
 					p["tangan"][k] = asal.lerp(tuju,smoothstep(0.12,0.85,raih[k]))+Vector3(0,0.05,-0.1)*sin(smoothstep(0.12,0.85,raih[k])*PI)
 				p["bungkuk"] += 0.4*raih[k]
-				var t: float = tenaga[k]  # siku dan bahu menarik, badan menahan
-				p["bungkuk"] -= 0.07*t
-				p["pinggul"].x -= (0.025 if k == 0 else -0.025)*t
+				var tg: float = tenaga[k]  # siku dan bahu menarik, badan menahan
+				p["bungkuk"] -= 0.07*tg
+				p["pinggul"].x -= (0.025 if k == 0 else -0.025)*tg
 				p["noleh"] = (0.55 if k == 0 else -0.55)*raih[k]
 		p["sumbu"] = depan.basis.x
 		p["gas"] = gas
