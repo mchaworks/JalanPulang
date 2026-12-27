@@ -6,8 +6,9 @@ const SPOT_NAMES := ["Batu Senja","Lembah Sunyi","Bukit Angin","Tugu Lama"]
 const STATIONS := ["mati","Sore","Malam","Jalanan"]
 const LOG_PATH := "user://journey.json"
 
-var journal := {"km":0.0,"spots":[],"rests":0,"photos":0}
+var journal := {"km":0.0,"spots":[],"wisata":[],"rests":0,"photos":0}
 var menu: PanelContainer
+var wisata_list: Array = []
 var menu_grid: GridContainer
 var note_tween: Tween
 var photo_bar: HBoxContainer
@@ -268,6 +269,12 @@ func social(dt: float) -> void:
 		if Vector2(at.x,at.z).distance_to(s["p"]) < 8:
 			journal["spots"].append(s["i"]); save_journal()
 			toast("Tempat ditemukan: "+SPOT_NAMES[s["i"]])
+	if wisata_list.is_empty(): wisata_list = preload("res://scripts/world/gapura.gd").spots(self)
+	for w in wisata_list:
+		var nama: String = w[0]; var pusat: Vector2 = w[1]; var jarak: float = w[2]
+		if nama in journal["wisata"] or Vector2(at.x,at.z).distance_to(pusat) > jarak: continue
+		journal["wisata"].append(nama); save_journal()
+		toast("Wisata dikunjungi: %s (%d/%d)" % [nama,journal["wisata"].size(),wisata_list.size()])
 	# pemain baru masuk: kirim ulang status radio dan convoy
 	if mates.size() > known_mates:
 		if station > 0: send_event({"k":"radio","v":station})

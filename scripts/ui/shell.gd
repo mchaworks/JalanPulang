@@ -89,6 +89,9 @@ func build_page(page: String, animate: bool) -> void:
 			label(col,"Tempat rahasia",14,0.7)
 			var found: Array = j["spots"].map(func(x): return int(x))
 			for i in 4: label(col,"★  "+game.SPOT_NAMES[i] if i in found else "☆  Belum ditemukan",16,1.0 if i in found else 0.5)
+			var visited: Array = j["wisata"]
+			label(col,"Wisata dikunjungi: %d" % visited.size(),14,0.7)
+			for nama in visited: label(col,"★  "+str(nama),16)
 
 func row(col: Node, t: String) -> HBoxContainer:
 	var h := HBoxContainer.new(); col.add_child(h)
