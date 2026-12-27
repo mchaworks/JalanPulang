@@ -592,7 +592,7 @@ func build_grass() -> void:
 			st.set_normal(Vector3.UP); st.add_vertex(v)
 	grass_mesh = st.commit()
 	sites()  # harus sudah jadi sebelum dibaca thread
-	var gsh := Shader.new(); gsh.code = "shader_type spatial;render_mode cull_disabled;"+Angin.KODE+"uniform float fade = 48.0;uniform float glow = 0.08;varying float h;varying float ragam;void vertex(){ragam=0.5+0.5*sin(MODEL_MATRIX[3].x*.07)*sin(MODEL_MATRIX[3].z*.053);h=clamp(VERTEX.y/0.7,0.0,1.0);VERTEX *= 1.0-smoothstep(fade*.65,fade,distance((MODEL_MATRIX*vec4(VERTEX,1.)).xyz,CAMERA_POSITION_WORLD));VERTEX.xz+=angin(MODEL_MATRIX,TIME,.12,.14,2.)*VERTEX.y*VERTEX.y;}void fragment(){ALBEDO=mix(mix(vec3(.22,.32,.11),vec3(.3,.36,.1),ragam),mix(vec3(.5,.58,.24),vec3(.68,.62,.28),ragam),h);if(!OUTPUT_IS_SRGB)ALBEDO=pow(ALBEDO,vec3(2.2));EMISSION=ALBEDO*glow;NORMAL=(VIEW_MATRIX*vec4(0.,1.,0.,0.)).xyz;}"
+	var gsh := Shader.new(); gsh.code = "shader_type spatial;render_mode cull_disabled;"+Angin.KODE+"uniform float fade = 48.0;uniform float glow = 0.08;varying float h;varying float ragam;void vertex(){ragam=0.5+0.5*sin(MODEL_MATRIX[3].x*.07)*sin(MODEL_MATRIX[3].z*.053);h=clamp(VERTEX.y/0.7,0.0,1.0);VERTEX.y *= 0.65;VERTEX *= 1.0-smoothstep(fade*.65,fade,distance((MODEL_MATRIX*vec4(VERTEX,1.)).xyz,CAMERA_POSITION_WORLD));VERTEX.xz+=angin(MODEL_MATRIX,TIME,.12,.14,2.)*VERTEX.y*VERTEX.y;}void fragment(){ALBEDO=mix(mix(vec3(.22,.32,.11),vec3(.3,.36,.1),ragam),mix(vec3(.5,.58,.24),vec3(.68,.62,.28),ragam),h);if(!OUTPUT_IS_SRGB)ALBEDO=pow(ALBEDO,vec3(2.2));EMISSION=ALBEDO*glow;NORMAL=(VIEW_MATRIX*vec4(0.,1.,0.,0.)).xyz;}"
 	grass_mat.shader = gsh
 	Angin.pasang(grass_mat)
 

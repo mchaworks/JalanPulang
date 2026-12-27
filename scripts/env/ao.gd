@@ -5,7 +5,7 @@ static func pasang(cam: Camera3D) -> MeshInstance3D:
 	sh.code = """shader_type spatial;
 render_mode unshaded, blend_mix, depth_test_disabled, depth_draw_never, cull_disabled, fog_disabled;
 uniform sampler2D depth_tex : hint_depth_texture, filter_nearest, repeat_disable;
-uniform int jumlah = 8; uniform float radius = 0.7; uniform float kuat = 1.6;
+uniform int jumlah = 8; uniform float radius = 1.1; uniform float kuat = 2.4;
 uniform vec3 udara : source_color; uniform vec3 surya : source_color;
 uniform vec3 arah_surya = vec3(0.0,1.0,0.0); uniform float tebal = 0.0;
 uniform float sinar = 0.0; uniform int sinar_sampel = 8; uniform float sinar_aktif = 1.0;  // berkas cahaya (god ray)
@@ -30,7 +30,7 @@ void fragment(){
 	if (dot(n,p) > 0.0) n = -n;  // selalu menghadap kamera
 	float jauh = -p.z;
 	float occ = 0.0;
-	if (jauh < 60.0 && jumlah > 0) {
+	if (jauh < 75.0 && jumlah > 0) {
 		vec2 r = vec2(PROJECTION_MATRIX[0][0],abs(PROJECTION_MATRIX[1][1]))*radius*0.5/jauh;
 		r = min(r,vec2(0.08));
 		float putar = fract(52.9829189*fract(dot(FRAGCOORD.xy,vec2(0.06711056,0.00583715))))*6.2831853;
@@ -39,9 +39,9 @@ void fragment(){
 			vec2 uv = SCREEN_UV+vec2(cos(a),sin(a))*r*sqrt((float(i)+0.5)/float(jumlah));
 			vec3 d = posisi(uv,INV_PROJECTION_MATRIX)-p;
 			float l = max(length(d),0.0001);
-			occ += max(dot(n,d/l)-0.12,0.0)*(1.0-smoothstep(radius*0.6,radius*1.6,l));
+			occ += max(dot(n,d/l)-0.08,0.0)*(1.0-smoothstep(radius*0.6,radius*1.6,l));
 		}
-		occ = clamp(occ/float(jumlah)*kuat,0.0,0.6)*(1.0-smoothstep(35.0,60.0,jauh));
+		occ = clamp(occ/float(jumlah)*kuat,0.0,0.72)*(1.0-smoothstep(45.0,75.0,jauh));
 	}
 	// makin jauh makin menyatu dengan warna langit, hangat ke arah matahari; langit tidak disentuh
 	float kabut = 0.0; vec3 warna = vec3(0.0);
@@ -61,7 +61,7 @@ void fragment(){
 		vec4 cs = PROJECTION_MATRIX*vec4(ms,0.0);
 		vec2 matahari = cs.xy/cs.w*0.5+0.5;
 		vec2 beda = matahari-SCREEN_UV;
-		float dekat = 1.0-smoothstep(0.1,0.9,length(beda*vec2(VIEWPORT_SIZE.x/VIEWPORT_SIZE.y,1.0)));
+		float dekat = 1.0-smoothstep(0.1,1.35,length(beda*vec2(VIEWPORT_SIZE.x/VIEWPORT_SIZE.y,1.0)));
 		if (dekat*daya > 0.004) {  // di bawah ~1/255 tidak terlihat: lewati sampel depth
 			float acak = fract(52.9829189*fract(dot(FRAGCOORD.xy,vec2(0.00583715,0.06711056))));
 			float terang = 0.0;
@@ -73,6 +73,8 @@ void fragment(){
 				}
 			}
 			s = terang/float(sinar_sampel)*dekat*daya*smoothstep(0.2,0.5,-ms.z)*(0.92+0.08*sin(TIME*0.4));
+			float arah = atan(beda.y,beda.x*VIEWPORT_SIZE.x/VIEWPORT_SIZE.y+0.00001);  // berkas terpisah-pisah
+			s = min(s*(0.55+0.9*smoothstep(-0.4,0.8,sin(arah*13.0+sin(arah*5.0+TIME*0.12)*2.0))),0.75);
 		}
 	}
 	float dasar = 1.0-(1.0-occ)*(1.0-kabut);

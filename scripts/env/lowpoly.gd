@@ -1,6 +1,6 @@
 # Gaya low poly: warna rata, tanpa tekstur permukaan. Motor (dan spion) tidak disentuh.
 const AKTIF := true  # bidang bersegi dan warna medan
-const RATA := false  # true = buang tekstur permukaan (tampilan Phase 9.2)
+const RATA := true  # true = buang tekstur permukaan (tampilan Phase 9.2)
 const SLOT := ["albedo_texture","normal_texture","roughness_texture","detail_albedo","detail_normal"]
 
 static func terapkan(game) -> void:

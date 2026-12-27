@@ -106,7 +106,7 @@ func build_area() -> void:
 	sign_at(Vector3(-40,PAD_Y+1.6,87),"Spot foto",true)
 	sign_at(Vector3(565,6.0,8),"Danau Ranau\n600 m",true)
 	for set_ in [[bulat(),b],[atap(0.22),roof]]:
-		batch_one(set_[0],bulat_mat(true) if set_[1] == b else atap_mat(true),set_[1],"detail")
+		batch_one(set_[0],bulat_mat(true) if set_[1] == b else atap_mat(true),set_[1],"detail",1)
 		(get_child(get_child_count()-1) as MultiMeshInstance3D).cast_shadow = 1
 	batch_one(BoxMesh.new(),lamp_mat,lamps,"detail")
 
@@ -137,7 +137,7 @@ func build_shore_trees() -> void:
 func massif(at: Vector2, radius: float, height: float, stretch: float, lean: Vector2, seed_: float, haze_mix: float) -> void:
 	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var point := func(i: int, j: int) -> Vector3:
-		var a := (i%96)*TAU/96.0; var u := j/22.0
+		var a := (i%30)*TAU/30.0; var u := j/9.0
 		var ca := cos(a); var sa := sin(a)
 		# punggungan besar dan alur kecil, sedikit memilin ke arah puncak
 		var t := a+(noise(u*3.0+seed_,seed_)-0.5)*0.9
@@ -147,26 +147,27 @@ func massif(at: Vector2, radius: float, height: float, stretch: float, lean: Vec
 		# satu sisi landai, sisi lain curam
 		var side := 1.0+0.2*cos(a-seed_)+0.07*sin(2.0*a+seed_*2.0)
 		var r := radius*cos(u*PI*0.5)*side*(0.94+carve)  # kubah membulat
-		var y := height*(0.35*u+0.65*sin(u*PI*0.5))+(noise((i%96)*0.21+seed_,j*0.45)-0.5)*height*0.03*sin(u*PI)
+		var y := height*(0.35*u+0.65*sin(u*PI*0.5))+(noise((i%30)*0.67+seed_,j*1.1)-0.5)*height*0.1*sin(u*PI)
 		return Vector3(at.x+ca*r+lean.x*u*u,y-12.0,at.y+sa*r*stretch+lean.y*u*u)
-	# normal halus per titik, supaya lerengnya tidak bersegi-segi
-	var put := func(i: int, j: int):
-		var n := Vector3.UP
-		if j < 22:
-			n = (point.call(i,j+1)-point.call(i,maxi(j-1,0))).cross(point.call(i+1,j)-point.call(i+95,j)).normalized()
-			if n.y < 0: n = -n
-		st.set_normal(n); st.add_vertex(point.call(i,j))
-	for i in 96:
-		for j in 22:
-			for q: Vector2i in [Vector2i(i,j),Vector2i(i+1,j),Vector2i(i,j+1),Vector2i(i+1,j),Vector2i(i+1,j+1),Vector2i(i,j+1)]:
-				put.call(q.x,q.y)
+	# low poly: satu normal dan satu rona per segitiga
+	for i in 30:
+		for j in 9:
+			for k in 2:
+				var a: Vector3 = point.call(i+k,j)
+				var b: Vector3 = point.call(i+1,j+k)
+				var c: Vector3 = point.call(i,j+1)
+				var n := (c-a).cross(b-a).normalized()
+				if n.y < 0.0: n = -n
+				st.set_color(Color(hash2(i*2+k,j+seed_),0,0))
+				for v: Vector3 in [a,b,c]:
+					st.set_normal(n); st.add_vertex(v)
 	var sh := Shader.new()
 	sh.code = """shader_type spatial;
 render_mode unshaded, cull_disabled, fog_disabled;
 uniform vec3 haze : source_color; uniform float light = 1.0; uniform float haze_mix = 0.4; uniform float top = 400.0; uniform float thick = 0.0;
 uniform vec3 sun_dir = vec3(0.6,0.55,-0.4);
-varying vec3 w; varying vec3 n;
-void vertex(){ w = VERTEX; n = NORMAL; vec3 d = VERTEX-CAMERA_POSITION_WORLD; float m = length(d); if (m > 850.0) VERTEX = CAMERA_POSITION_WORLD+d*((850.0+(m-850.0)*0.05)/m); }
+varying vec3 w; varying vec3 n; varying float rona;
+void vertex(){ w = VERTEX; n = NORMAL; rona = COLOR.r; vec3 d = VERTEX-CAMERA_POSITION_WORLD; float m = length(d); if (m > 850.0) VERTEX = CAMERA_POSITION_WORLD+d*((850.0+(m-850.0)*0.05)/m); }
 float h21(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
 float vn(vec2 p){ vec2 i = floor(p); vec2 f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y); }
 void fragment(){
@@ -175,12 +176,12 @@ void fragment(){
 	float crown = vn(q/8.0);  // tajuk pohon
 	vec3 c = mix(vec3(0.16,0.27,0.13),vec3(0.21,0.33,0.15),smoothstep(0.35,0.65,broad));
 	c = mix(c,vec3(0.28,0.35,0.15),smoothstep(0.62,0.72,broad)*(1.0-smoothstep(0.12,0.32,w.y/top)));  // kebun di kaki gunung
-	c *= 0.93+0.14*crown;
+	c *= (0.82+0.36*rona)*(0.97+0.06*crown);
 	float steep = 1.0-clamp(abs(n.y),0.0,1.0);
 	float rock = smoothstep(0.68,0.9,w.y/top+(broad-0.5)*0.35+steep*0.12);
 	c = mix(c,vec3(0.27,0.30,0.20),rock*0.35);
 	c *= (0.45+0.9*clamp(dot(n,normalize(sun_dir)),0.0,1.0))*light;
-	ALBEDO = mix(mix(c,haze,clamp(haze_mix+0.18+0.3*(1.0-smoothstep(0.0,top*0.45,w.y)),0.0,0.9)),haze,thick);
+	ALBEDO = mix(mix(c,haze,clamp(haze_mix+0.05+0.18*(1.0-smoothstep(0.0,top*0.45,w.y)),0.0,0.9)),haze,thick);
 }"""
 	var m := ShaderMaterial.new(); m.shader = sh
 	m.set_shader_parameter("haze_mix",haze_mix); m.set_shader_parameter("top",height)
@@ -279,7 +280,7 @@ func build_facilities() -> void:
 	for i in 4: untai(kabel,glow,sudut[i]+Vector3.UP*(PAD_Y+2.6),sudut[(i+1)%4]+Vector3.UP*(PAD_Y+2.6),8)
 	batch(BoxMesh.new(),mat(Color.WHITE,true),kabel,"clutter")
 	var plain := StandardMaterial3D.new(); plain.vertex_color_use_as_albedo = true; plain.vertex_color_is_srgb = true; plain.roughness = 0.9
-	batch(bulat(),bulat_mat(true),w,"detail"); batch(BoxMesh.new(),lamp_mat,glow,"detail")
+	batch(bulat(),bulat_mat(true),w,"detail",1); batch(BoxMesh.new(),lamp_mat,glow,"detail")
 	detail_perabot()
 
 # untaian lampu kendur dari a ke b

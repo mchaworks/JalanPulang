@@ -750,7 +750,7 @@ func apply_light(dt: float) -> void:
 		sun.rotation_degrees = Vector3(lerpf(a[0],b[0],w),lerp_angle(deg_to_rad(a[1]),deg_to_rad(b[1]),w)*180.0/PI,0)
 		sun.light_color = Color(a[2]).lerp(Color(b[2]),w).lerp(Color("cfd8e4"),cover*0.6)
 		sun.light_energy = lerpf(a[3],b[3],w)*(1.0-cover*0.6)
-		sun.shadow_opacity = lerpf(a[9],b[9],w)*(1.0-cover*0.7)
+		sun.shadow_opacity = minf(lerpf(a[9],b[9],w)*1.2,1.0)*(1.0-cover*0.7)
 	# kabut: kabut pagi di danau, hutan, dan lembah, ditambah cuaca
 	var mist := 0.0
 	var morning := 1.0-w if i == 0 else w if i == TIMES.size()-1 else 0.0
@@ -770,8 +770,8 @@ func apply_light(dt: float) -> void:
 		udara.set_shader_parameter("tebal",0.4*(1.0-fog_mix)*(1.0-rain_mix*0.7)*(1.0-cover*0.4))
 		# god ray: paling kuat saat matahari rendah, hilang saat malam, mendung, hujan, kabut
 		var naik_surya: float = sun.global_transform.basis.z.y
-		var rendah_surya := smoothstep(0.0,0.08,naik_surya)*lerpf(1.0,0.45,smoothstep(0.25,0.7,naik_surya))
-		udara.set_shader_parameter("sinar",0.28*rendah_surya*clampf(sun.light_energy,0.0,1.0)*(1.0-cover)*(1.0-fog_mix)*(1.0-rain_mix)
+		var rendah_surya := smoothstep(0.0,0.08,naik_surya)*lerpf(1.0,0.7,smoothstep(0.25,0.7,naik_surya))
+		udara.set_shader_parameter("sinar",0.55*rendah_surya*clampf(sun.light_energy,0.0,1.0)*(1.0-cover)*(1.0-fog_mix)*(1.0-rain_mix)
 			*(1.0-smoothstep(0.5,0.95,lerpf(a[8],b[8],w)))*(1.0-0.5*mist*morning))  # malam (bulan) dan kabut pagi
 	var night := lerpf(a[8],b[8],w)
 	var lamps := maxf(night,maxf(rain_mix*0.35,fog_mix*0.5))
@@ -1135,7 +1135,7 @@ void fragment(){
 	} else if (max(c.r,max(c.g,c.b))-min(c.r,min(c.g,c.b)) < 0.08 && c.r < 0.75) {  // batu, semen, besi
 		t = (vn(vec2(u,v)*23.0)-0.5)*0.32+(vn(vec2(u,v)*3.0)-0.5)*0.22;
 	}
-	c *= 1.0+t*(1.0-smoothstep(14.0,45.0,length(VERTEX)));
+	c *= 1.0+t*0.2*(1.0-smoothstep(14.0,45.0,length(VERTEX)));
 	vec2 b = lp.xz+lp.y*0.3;
 	float lembap = 0.0;
 	if (hujan > 0.01) lembap = hujan*smoothstep(0.56-0.3*hujan,0.72-0.3*hujan,vn(b*1.6)*0.7+vn(b*5.0)*0.3);  // basah hanya saat hujan

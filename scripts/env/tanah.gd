@@ -90,10 +90,13 @@ void fragment() {
 	float lapis = smoothstep(-0.3, 0.6, sin(dunia.y*0.9 + luas.b*7.0));  // lapisan batuan
 	warna = mix(warna, mix(vec3(0.38, 0.35, 0.31), vec3(0.50, 0.43, 0.33), lapis), batu*(1.0 - pasir)*0.7);
 	warna *= mix(vec3(1.0), vec3(0.87, 0.96, 0.87), smoothstep(0.46, 0.22, luas.g)*(1.0 - tanah)*(1.0 - batu));
-	float butir = mix(halus.r, halus.g, tanah);
-	butir = mix(butir, halus.a, pasir);
-	butir = mix(butir, tebing, batu);
-	warna *= (0.46 + butir*0.72)*(0.82 + luas.r*0.36);
+	// low poly: petak segitiga dunia, tiap petak satu rona dan satu kemiringan
+	vec2 petak = vec2(dunia.x + dunia.z*0.5774, dunia.z*1.1547)*0.45;
+	vec2 sel = floor(petak) + step(1.0, fract(petak).x + fract(petak).y)*0.37;
+	float h1 = fract(sin(dot(sel, vec2(127.1, 311.7)))*43758.5453);
+	float h2 = fract(sin(dot(sel, vec2(269.5, 183.3)))*43758.5453);
+	float segi = 1.0 - smoothstep(70.0, 180.0, distance(dunia, CAMERA_POSITION_WORLD));
+	warna *= 0.82*(1.0 + (h1 - 0.5)*0.26*segi)*(0.88 + luas.r*0.24);
 	warna = mix(warna, warna*vec3(1.08, 1.04, 0.86), smoothstep(0.55, 0.8, luas.a)*(1.0 - tanah));
 	warna *= mix(1.0, 0.73, basah);
 
@@ -104,30 +107,7 @@ void fragment() {
 	vec3 segi_batu = normalize(cross(px, py));
 	if (dot(segi_batu, n) < 0.0) segi_batu = -segi_batu;
 	n = normalize(mix(n, segi_batu, batu*(1.0 - pasir)*0.75*(1.0 - smoothstep(150.0, 350.0, jarak))));
-	float rata = 1.0 - smoothstep(80.0, 160.0, jarak);
-	vec2 datar = vec2(0.0);
-	if (rata > 0.0) {
-		vec4 a = textureGrad(normal_a, dunia.xz*0.22, px.xz*0.22, py.xz*0.22)*2.0 - 1.0;
-		vec2 pasirn = vec2(0.0);
-		if (pasir > 0.001) pasirn = textureGrad(normal_b, dunia.xz*0.22, px.xz*0.22, py.xz*0.22).ba*2.0 - 1.0;
-		datar = mix(mix(a.rg*0.55, a.ba*0.75, tanah), pasirn*0.3, pasir)*rata;
-	}
-	vec3 tebingn = vec3(0.0);
-	if (batu > 0.001) {
-		float dekat = 1.0 - smoothstep(30.0, 110.0, jarak);
-		vec2 halusb = vec2(0.0);
-		if (dekat > 0.0) halusb = (textureGrad(normal_b, uvt, tx, ty).rg*2.0 - 1.0)*dekat*0.6;
-		vec2 sisi = pow(abs(n.xz), vec2(8.0));
-		sisi /= max(sisi.x + sisi.y, 0.000001);
-		// 0.0226 = 0.008 x 2^1.5 (pengganti bias mipmap 1.5)
-		vec2 bx = textureGrad(normal_b, vec2(dunia.z, dunia.y)*0.008, px.zy*0.0226, py.zy*0.0226).rg*2.0 - 1.0;
-		vec2 bz = textureGrad(normal_b, vec2(dunia.x, dunia.y)*0.008, px.xy*0.0226, py.xy*0.0226).rg*2.0 - 1.0;
-		tebingn = vec3(halusb.y*0.7, halusb.x, halusb.y*0.7)
-			+ (vec3(0.0, bx.y, bx.x)*sisi.x + vec3(bz.x, bz.y, 0.0)*sisi.y)*0.7;
-	}
-	vec3 lereng = mix(vec3(datar.x, 0.0, datar.y), tebingn, batu*(1.0 - pasir));
-	lereng -= n*dot(lereng, n);
-	n = normalize(n - lereng*kuat_normal*mix(1.0, 0.5, basah));
+	n = normalize(n + vec3(h1 - 0.5, 0.0, h2 - 0.5)*0.3*segi*mix(1.0, 0.4, basah));
 	NORMAL = normalize((VIEW_MATRIX*vec4(n, 0.0)).xyz);
 
 	if (!OUTPUT_IS_SRGB) warna = pow(warna, vec3(2.2));

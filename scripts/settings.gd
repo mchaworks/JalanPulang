@@ -4,10 +4,10 @@ const Shell := preload("res://scripts/ui/shell.gd")
 # skala 3D, bayangan, jarak pandang, radius rumput, kepadatan rumput, pohon detail, pohon jauh,
 # LOD tanah, hiasan, tetes hujan, batas fps, kabut tambahan
 const QUALITY := [
-	[0.75,18.0,1500.0,2,9,90.0,450.0,260.0,350.0,150,30,0.001],
-	[0.8,25.0,1800.0,2,12,115.0,600.0,350.0,500.0,220,60,0.0004],
-	[1.0,40.0,2500.0,3,18,200.0,1000.0,500.0,900.0,400,60,0.0],
-	[1.0,60.0,3000.0,4,20,260.0,1200.0,600.0,1100.0,500,60,0.0]]
+	[0.75,24.0,1500.0,2,9,90.0,450.0,260.0,350.0,150,30,0.001],
+	[0.8,40.0,1800.0,2,12,115.0,600.0,350.0,500.0,220,60,0.0004],
+	[1.0,60.0,2500.0,3,18,200.0,1000.0,500.0,900.0,400,60,0.0],
+	[1.0,85.0,3000.0,4,20,260.0,1200.0,600.0,1100.0,500,60,0.0]]
 var spike_now := 0.0; var spike_show := 0.0; var spike_t := 0.0
 var uji_aktif := false; var spion_mati := false  # diatur perf_log
 var level := 1; var hot := false; var slow_t := 0.0; var stats: Label; var shell: CanvasLayer; var volume := 0.8
@@ -88,7 +88,7 @@ func apply_quality(v: int) -> void:
 	# tiap cascade menggambar ulang semua pelempar bayangan: HP lemah cukup 1
 	sun.directional_shadow_mode = [DirectionalLight3D.SHADOW_ORTHOGONAL,DirectionalLight3D.SHADOW_ORTHOGONAL,
 		DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS,DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS][v]
-	RenderingServer.directional_shadow_atlas_set_size(1024 if v <= 1 else 2048,true)
+	RenderingServer.directional_shadow_atlas_set_size(1024 if v == 0 else 2048,true)
 	sun.shadow_enabled = q[1] > 0; sun.directional_shadow_max_distance = maxf(q[1],1.0)
 	cam.far = q[2]; grass_r = q[3]; grass_n = q[4]; terrain_lod = q[7]; fog_extra = q[11]; sky_t = 1.0
 	grass_mat.set_shader_parameter("fade",16.0*grass_r)
