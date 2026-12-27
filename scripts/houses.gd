@@ -1,4 +1,4 @@
-extends "res://scripts/scenery.gd"
+extends "res://scripts/world/detail_dunia.gd"
 # Phase B: lima siluet rumah. Semua muat di tapak 3.5 x 5 supaya collision di solid() tetap pas.
 # 0 pelana, 1 limasan, 2 panggung, 3 sayap samping, 4 dua lantai
 
@@ -80,6 +80,7 @@ func house(boxes: Array, roofs: Array, lamps: Array, p: Vector3, h: float, front
 	part(lamps,p,h,Vector3(front*2.0,base+2.05,door_z),Vector3(0.18,0.2,0.18),"ffb050")
 	detail_rumah(p,h,front,i,base,top,door_z,cz,long)
 	rangka(p,h,front,base,top,rise,cz,long,layout,not (t == 1 or (t == 4 and i%2 == 0)),roof)
+	detail_atap(p,h,front,base,top,rise,cz,long,layout,not (t == 1 or (t == 4 and i%2 == 0)),i)
 	# tanda dihuni
 	if i%3 == 1:
 		for z in [-1.9,1.9]:
@@ -109,6 +110,7 @@ func warung(boxes: Array, lamps: Array, p: Vector3, h: float, front: float, i: i
 		part(hips,p,h,Vector3(0,3.45,0),Vector3(4.6,1.4,5.9),"8a3f2c")
 		q.call(Vector3(front*2.22,2.78,0),Vector3(0.1,0.14,5.7),"2f5c8a")  # lisplang warna toko
 		part(lamps,p,h,Vector3(front*1.77,1.4,-1.25),Vector3(0.05,1.0,1.5),"ffd27a")
+	tong_sampah(p,h,Vector3(front*2.9,0.0,-2.7))
 	q.call(Vector3(front*1.6,0.65,open_z),Vector3(0.45,0.95,open_len*0.75),"8a6038")  # meja saji
 	for n in int(open_len*2): q.call(Vector3(front*1.6,1.27,open_z-open_len*0.33+n*0.34),Vector3(0.2,0.3,0.2),["d9433a","f0b429","5aa05a"][(n+i)%3])
 	for z in [-0.6,0.6]:  # bangku di depan meja

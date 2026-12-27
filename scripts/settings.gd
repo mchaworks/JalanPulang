@@ -9,6 +9,7 @@ const QUALITY := [
 	[1.0,40.0,2500.0,3,18,200.0,1000.0,500.0,900.0,400,60,0.0],
 	[1.0,60.0,3000.0,4,20,260.0,1200.0,600.0,1100.0,500,60,0.0]]
 var spike_now := 0.0; var spike_show := 0.0; var spike_t := 0.0
+var uji_aktif := false; var spion_mati := false  # diatur perf_log
 var level := 1; var hot := false; var slow_t := 0.0; var stats: Label; var shell: CanvasLayer; var volume := 0.8
 
 func settings_start() -> void:
@@ -83,6 +84,7 @@ func apply_quality(v: int) -> void:
 	var q: Array = QUALITY[v]
 	get_viewport().scaling_3d_scale = q[0]
 	get_viewport().msaa_3d = [Viewport.MSAA_DISABLED,Viewport.MSAA_2X,Viewport.MSAA_4X,Viewport.MSAA_4X][v]
+	if RenderingServer.get_current_rendering_method() == "mobile": get_viewport().msaa_3d = Viewport.MSAA_DISABLED
 	# tiap cascade menggambar ulang semua pelempar bayangan: HP lemah cukup 1
 	sun.directional_shadow_mode = [DirectionalLight3D.SHADOW_ORTHOGONAL,DirectionalLight3D.SHADOW_ORTHOGONAL,
 		DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS,DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS][v]
@@ -90,7 +92,9 @@ func apply_quality(v: int) -> void:
 	sun.shadow_enabled = q[1] > 0; sun.directional_shadow_max_distance = maxf(q[1],1.0)
 	cam.far = q[2]; grass_r = q[3]; grass_n = q[4]; terrain_lod = q[7]; fog_extra = q[11]; sky_t = 1.0
 	grass_mat.set_shader_parameter("fade",16.0*grass_r)
-	if udara: udara.set_shader_parameter("jumlah",4 if v <= 1 else 8)
+	if udara:
+		udara.set_shader_parameter("jumlah",4 if v <= 1 else 8)
+		udara.set_shader_parameter("sinar_sampel",[6,8,12,16][v])
 	grass_reset()  # paksa update_grass membangun ulang petak sekitarnya
 	var t := get_tree()
 	# LOD pohon dihitung per pohon di shader; petak hanya dibuang kalau seluruh isinya pasti tidak dipakai
@@ -127,6 +131,7 @@ func settings(dt: float) -> void:
 	if in_menu: slow_t = 0.0; return
 	var goal: int = 30 if hot else int(QUALITY[level][10])
 	slow_t = maxf(slow_t,0.0)+dt if fps < goal*0.85 else minf(slow_t,0.0)-dt if fps >= goal-2 else 0.0
+	if uji_aktif: slow_t = 0.0  # benchmark: resolusi dan batas fps tidak boleh berubah
 	if slow_t > 3.0:
 		slow_t = 0.0
 		# sudah mentok tapi masih lambat: 30 fps yang rata lebih enak dan lebih adem daripada 40 yang patah-patah

@@ -13,7 +13,7 @@ func _ready() -> void:
 	var sh := Shader.new()
 	sh.code = "shader_type spatial; render_mode unshaded; uniform sampler2D t : source_color; void fragment(){ if (distance(UV,vec2(0.5))>0.5) discard; ALBEDO = texture(t,vec2(1.0-UV.x,UV.y)).rgb; }"
 	for s in [-1,1]:
-		var v := SubViewport.new(); v.size = Vector2i(256,256); v.msaa_3d = Viewport.MSAA_2X; add_child(v)
+		var v := SubViewport.new(); v.size = Vector2i(256,256); v.msaa_3d = Viewport.MSAA_2X; add_child(v); v.add_to_group("spion_vp")
 		var c := Camera3D.new(); c.fov = 45; c.near = 0.3; c.far = 250; c.cull_mask = 0xFFFFF & ~2; v.add_child(c); c.current = true
 		var m := ShaderMaterial.new(); m.shader = sh; m.set_shader_parameter("t",v.get_texture())
 		var q := MeshInstance3D.new(); var quad := QuadMesh.new(); quad.size = Vector2(0.086,0.086)
@@ -47,7 +47,7 @@ func _process(_dt: float) -> void:
 				var poros := Vector3(-0.42,1.12,-0.12)
 				tangan[i].basis = basis_gas
 				tangan[i].position += poros-basis_gas*poros
-	var on: bool = game.cam_mode == 1 and not game.foot and not game.in_menu
+	var on: bool = game.cam_mode == 1 and not game.foot and not game.in_menu and not game.spion_mati
 	var low: bool = game.level == 0
 	# tiap frame = satu render tambahan dari seluruh dunia. Di HP kelas bawah itu
 	# setengah beban gambar, jadi spionnya diperbarui lebih jarang di sana.
@@ -58,7 +58,7 @@ func _process(_dt: float) -> void:
 		var px := 128 if low else 256
 		if views[i].size.x != px: views[i].size = Vector2i(px,px)
 		var c: Camera3D = cams[i][0]
-		views[i].msaa_3d = Viewport.MSAA_2X if game.level >= 3 else Viewport.MSAA_DISABLED
+		views[i].msaa_3d = Viewport.MSAA_2X if game.level >= 3 and RenderingServer.get_current_rendering_method() != "mobile" else Viewport.MSAA_DISABLED
 		c.far = 110.0 if low else 170.0 if game.level == 1 else 250.0
 		if not on: continue  # tidak terlihat: posisinya tidak perlu dihitung
 		c.global_position = cams[i][1].global_position

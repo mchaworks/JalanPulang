@@ -19,6 +19,7 @@ var sky_t := 1.0
 var sun_t := 0.0
 var fireflies := CPUParticles3D.new()
 var lamp_mat := StandardMaterial3D.new()
+var kaca_mat := StandardMaterial3D.new()
 var headlight := SpotLight3D.new()
 var rain := CPUParticles3D.new()
 # campuran cuaca: bergeser pelan supaya tidak ada pergantian mendadak
@@ -165,10 +166,11 @@ func build_roadside() -> void:
 	await get_tree().process_frame
 	build_bridge(boxes)
 	build_wires(tops)
+	await call("detail_dunia",boxes,roofs)
 	var plain := StandardMaterial3D.new(); plain.vertex_color_use_as_albedo = true; plain.roughness = 0.95
 	lamp_mat.vertex_color_use_as_albedo = true; lamp_mat.emission_enabled = true; lamp_mat.emission = Color("ffb347")
 	var box := BoxMesh.new(); var prism := PrismMesh.new()
-	batch(bulat(),bulat_mat(),boxes); batch(atap(0.5),atap_mat(),roofs); batch(miring(),atap_mat(),teras_list); batch(box,lamp_mat,lamps)
+	batch(bulat(),bulat_mat(),boxes); batch(atap(0.5),atap_mat(),roofs); batch(miring(),atap_mat(),teras_list); call("batch_kaca",box,lamps)
 	batch(call("hip_mesh"),plain,get("hips"))
 	build_detail(plain)
 	build_destinations(plain)
@@ -361,14 +363,14 @@ func build_lakeside(boxes: Array) -> void:
 		if Geometry2D.get_closest_point_to_segment(p,LINK_A,LINK_B).distance_to(p) < 10.0: continue
 		var inward := (LAKE-p).normalized()
 		var at := Vector3(p.x,1.0,p.y); var over := Vector3(inward.x,0,inward.y)
-		var tree := [[cylinder(0.7,1.3,8.0,9),Vector3.UP*4.0,"4a3a2c"]]
+		var daun := []
 		round_blocks.append([p,1.2])
 		for k in 11:
 			n += 1
 			var c := at+over*(hash2(n,1)*9.0)+Vector3((hash2(n,2)-0.5)*9.0,7.5+hash2(n,3)*4.0,(hash2(n,4)-0.5)*9.0)
-			tree.append([ball(2.4+hash2(n,5),3.4),c-at,"2f5c34" if k%2 == 0 else "46763a"])
+			daun.append([c-at,2.4+hash2(n,5),"2f5c34" if k%2 == 0 else "46763a"])
 			if k%2 == 0: part(boxes,c,0.0,Vector3(0,-3.0,0),Vector3(0.06,3.6,0.06),"6b5a40")
-		var big := inst(call("compose",tree),null); big.position = at; big.visibility_range_end = 450.0
+		var big := inst(call("beringin",daun),null); big.position = at; big.visibility_range_end = 450.0
 	sign_at(Vector3(LINK_A.x+12.0,4.5,LINK_A.y+6.0),"Danau Ranau",true)
 
 func build_coast(boxes: Array) -> void:
@@ -390,16 +392,15 @@ func build_coast(boxes: Array) -> void:
 		if i%2 == 0 and absf(wrapf(a-SEA_A,-PI,PI))*r2(a) > 16.0:
 			var high := 7.0+hash2(i,21)*9.0
 			var cliff := road_point(a,r2(a)-11.5-rr(a))
-			cliffs.append([Transform3D(Basis.from_scale(Vector3(3.6,high,3.6)),cliff),Color("8d8778")])
-			crowns.append([Transform3D(Basis.from_scale(Vector3(2.6,1.7,2.6)),cliff+Vector3.UP*high),Color("3f6b32")])
+			cliffs.append([Transform3D(Basis(Vector3.UP,hash2(i,25)*TAU)*Basis.from_scale(Vector3(3.6,high,3.6)),cliff),Color("8d8778")])
+			crowns.append([Transform3D(Basis(Vector3.UP,hash2(i,26)*TAU)*Basis.from_scale(Vector3(2.6,1.7,2.6)),cliff+Vector3.UP*high),Color("3f6b32")])
 		if i%7 == 0:
 			var at := road_point(a,r2(a)+52.0+hash2(i,22)*16.0-rr(a))
 			add_box(Vector2(at.x,at.z),0.0,Vector2(0.3,0.3),5.0)
 			shore[int(hash2(i,24)*2.0)%2].append([Transform3D(Basis(Vector3.UP,hash2(i,23)*TAU),at),Color.WHITE])
 	sign_at(road_point(SEA_A-0.33,r2(SEA_A-0.33)-7.0-rr(SEA_A-0.33))+Vector3.UP*3.0,"Pantai Senja",true)
-	var unit := ball(1.0,2.0)
-	batch(unit,tinted,cliffs,"",0,500.0)
-	batch(unit,tinted,crowns,"",0,400.0)
+	batch(call("mesh_tebing"),tinted,cliffs,"",0,500.0)
+	batch(call("mesh_tajuk"),tinted,crowns,"",0,400.0)
 	for v in 2: batch(call("palm",v),tree_mat(),shore[v],"",0,600.0)
 	build_sea()
 
@@ -767,24 +768,31 @@ func apply_light(dt: float) -> void:
 		udara.set_shader_parameter("surya",cakrawala.lerp(sun.light_color,0.6*clampf(sun.light_energy,0.0,1.0)))
 		udara.set_shader_parameter("arah_surya",sun.global_transform.basis.z)
 		udara.set_shader_parameter("tebal",0.4*(1.0-fog_mix)*(1.0-rain_mix*0.7)*(1.0-cover*0.4))
+		# god ray: paling kuat saat matahari rendah, hilang saat malam, mendung, hujan, kabut
+		var naik_surya: float = sun.global_transform.basis.z.y
+		var rendah_surya := smoothstep(0.0,0.08,naik_surya)*lerpf(1.0,0.45,smoothstep(0.25,0.7,naik_surya))
+		udara.set_shader_parameter("sinar",0.28*rendah_surya*clampf(sun.light_energy,0.0,1.0)*(1.0-cover)*(1.0-fog_mix)*(1.0-rain_mix)
+			*(1.0-smoothstep(0.5,0.95,lerpf(a[8],b[8],w)))*(1.0-0.5*mist*morning))  # malam (bulan) dan kabut pagi
 	var night := lerpf(a[8],b[8],w)
 	var lamps := maxf(night,maxf(rain_mix*0.35,fog_mix*0.5))
 	lamp_mat.emission_energy_multiplier = night*2.0+(lamps-night)
+	kaca_mat.emission_energy_multiplier = lamp_mat.emission_energy_multiplier
 	headlight.light_energy = lamps*7.0; headlight.visible = mesin and lamps > 0.05
 	atur_lampu_jalan(lamps)
 	var glow := lerpf(a[10],b[10],w)*(1.0-cover*0.4)
 	for m in tree_mats(): m.set_shader_parameter("glow",glow)
 	grass_mat.set_shader_parameter("glow",glow*0.7)
 	rain.emitting = rain_mix > 0.25
+	rain.visible = rain.emitting  # Vulkan: sisa tetesan bisa tertinggal di layar
 	# tambalan basah hanya saat hujan, dan hanya di aspal dan tanah
 	if rain_mix > 0.05 and road_mat.roughness_texture == null:
 		basah(road_mat,0.22)
 	elif rain_mix <= 0.05 and road_mat.roughness_texture != null:
 		road_mat.roughness_texture = null
-	road_mat.roughness = lerpf(0.95,0.22,rain_mix); road_mat.metallic = 0.3*rain_mix
+	road_mat.roughness = lerpf(0.95,0.45 if LowPoly.RATA else 0.22,rain_mix); road_mat.metallic = 0.3*rain_mix
 	if _bulat_mat: _bulat_mat.set_shader_parameter("hujan",rain_mix)
 	if _bulat_srgb: _bulat_srgb.set_shader_parameter("hujan",rain_mix)
-	road_mat.albedo_color = Color.WHITE.lerp(Color(0.65,0.65,0.7),rain_mix)
+	road_mat.albedo_color = (Color(0.9,0.9,0.9) if LowPoly.RATA else Color.WHITE).lerp(Color(0.65,0.65,0.7),rain_mix)
 	ground_mat.set_shader_parameter("basah",rain_mix)
 	fireflies.emitting = night > 0.6 and weather != 2
 	# mengubah langit memicu hitung ulang pantulan: jangan tiap frame
@@ -1185,8 +1193,11 @@ func genteng() -> ImageTexture:
 
 func atap_mat(srgb := false) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new(); m.vertex_color_use_as_albedo = true; m.roughness = 0.9; m.cull_mode = BaseMaterial3D.CULL_DISABLED
-	m.vertex_color_is_srgb = srgb; m.albedo_texture = genteng()
-	m.uv1_triplanar = true; m.uv1_world_triplanar = true; m.uv1_scale = Vector3.ONE*1.1
+	m.vertex_color_is_srgb = srgb
+	if LowPoly.RATA: m.albedo_color = Color(0.86,0.86,0.86)  # rata-rata terang tekstur genteng
+	else:
+		m.albedo_texture = genteng()
+		m.uv1_triplanar = true; m.uv1_world_triplanar = true; m.uv1_scale = Vector3.ONE*1.1
 	basah(m,0.35)
 	return m
 

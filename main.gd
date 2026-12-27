@@ -48,6 +48,7 @@ func _ready() -> void:
 		update_grass(ppos)
 		await get_tree().process_frame
 	preload("res://scripts/perf/jarak.gd").pasang(self)  # setelah seluruh dunia jadi
+	await preload("res://scripts/env/lowpoly.gd").terapkan(self)
 	await warm_up()
 	boot_heavy = false  # mulai sekarang cukup satu frame per langkah
 	loaded = true
@@ -57,7 +58,7 @@ func _ready() -> void:
 func warm_up() -> void:
 	update_camera(0.0,ppos)
 	rain.position = cam.position+Vector3.UP*7
-	rain.emitting = true; fireflies.emitting = true
+	rain.visible = true; rain.emitting = true; fireflies.emitting = true
 	headlight.visible = true; headlight.light_energy = 1.0
 	for i in 4: await get_tree().process_frame
 	snap_light()
@@ -83,7 +84,9 @@ func _process(delta: float) -> void:
 	ped.visible = foot and (cam_mode == 0 or in_menu); ped.position = ppos; ped.rotation.y = pyaw
 	anim_naik.terapkan()
 	var at := ppos if foot else pos
+	var mulai := Time.get_ticks_usec()
 	update_camera(dt,at)
+	cam_us = Time.get_ticks_usec()-mulai
 	terrain_step()
 	update_grass(at)
 	tree_step(cam.global_position)

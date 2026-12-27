@@ -12,6 +12,9 @@ func kamera_naik() -> void:
 	cam.global_position = (naik_dari+Vector3.UP*1.72).lerp(berdiri,maju).lerp(duduk,k)+Vector3.UP*ayun*0.1
 	cam.global_rotation = Vector3(-0.4*k-0.5*ayun+look.y, lerp_angle(pyaw,yaw,maju)+PI+look.x, -0.12*naik_sisi*ayun)
 
+var probe_t := 0.0; var probe_clear := 1.0; var probe_goal := Vector3.INF
+var cam_us := 0
+
 func update_camera(dt: float, at: Vector3) -> void:
 	if in_menu:  # kamera berputar pelan di belakang menu
 		menu_t += dt*0.12
@@ -58,20 +61,25 @@ func update_camera(dt: float, at: Vector3) -> void:
 		if chase: dist += 0.8*smoothstep(10.0,30.0,speed)  # mundur sedikit saat ngebut
 		var goal := at-f*dist+Vector3.UP*((1.1 if cam_mode == 2 else 2.1*(0.55+0.45*cam_dist/4.6))-look.y*2)
 		# kamera maju bila terhalang bangunan, pohon, atau bukit; mundurnya pelan supaya tidak melompat
-		var clear := 1.0
-		# hgt() di jalur ini mahal: 9 titik tiap frame. Selang 0,3 m cukup, tinggi bukit
-		# tidak berubah banyak dalam satu langkah sependek itu.
-		var probe_prev := Vector3.INF
-		var gy := 0.0
-		for i in range(2,11):
-			var probe := at.lerp(goal,i/10.0); var q := Vector2(probe.x,probe.z)
-			if probe_prev == Vector3.INF or probe.distance_to(probe_prev) > 0.3: gy = hgt(q.x,q.y)
-			probe_prev = probe
-			var cell := Vector2i(floori(q.x/4),floori(q.y/4))
-			var blocked: bool = probe.y < gy+3.5 and (solid_tall(q) or (trees.has(cell) and q.distance_to(trees[cell]) < 0.7))
-			if blocked or probe.y < gy+0.25:
-				clear = (i-1)/10.0; break
-		cam_pull = clear if jumped or clear < cam_pull else move_toward(cam_pull,clear,dt*0.8)
+		# sapuan mahal: paling cepat tiap 0,06 dtk saat kamera bergerak, 0,5 dtk saat diam
+		probe_t += dt
+		if jumped or probe_t >= 0.5 or (probe_t >= 0.06 and goal.distance_squared_to(probe_goal) > 0.02):
+			probe_t = 0.0; probe_goal = goal
+			var clear := 1.0
+			# hgt() di jalur ini mahal: 9 titik tiap frame. Selang 0,3 m cukup, tinggi bukit
+			# tidak berubah banyak dalam satu langkah sependek itu.
+			var probe_prev := Vector3.INF
+			var gy := 0.0
+			for i in range(2,11):
+				var probe := at.lerp(goal,i/10.0); var q := Vector2(probe.x,probe.z)
+				if probe_prev == Vector3.INF or probe.distance_to(probe_prev) > 0.3: gy = hgt(q.x,q.y)
+				probe_prev = probe
+				var cell := Vector2i(floori(q.x/4),floori(q.y/4))
+				# uji murah dulu: tanah, lalu pohon, baru bangunan (hasil sama)
+				if probe.y < gy+0.25 or (probe.y < gy+3.5 and ((trees.has(cell) and q.distance_to(trees[cell]) < 0.7) or solid_tall(q))):
+					clear = (i-1)/10.0; break
+			probe_clear = clear
+		cam_pull = probe_clear if jumped or probe_clear < cam_pull else move_toward(cam_pull,probe_clear,dt*0.8)
 		goal = at.lerp(goal,cam_pull)
 		var height := goal.y if jumped else lerpf(cam.position.y,goal.y,minf(1.0,dt*9.0))
 		cam.position = Vector3(goal.x,height,goal.z)

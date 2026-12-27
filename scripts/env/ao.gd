@@ -8,6 +8,7 @@ uniform sampler2D depth_tex : hint_depth_texture, filter_nearest, repeat_disable
 uniform int jumlah = 8; uniform float radius = 0.7; uniform float kuat = 1.6;
 uniform vec3 udara : source_color; uniform vec3 surya : source_color;
 uniform vec3 arah_surya = vec3(0.0,1.0,0.0); uniform float tebal = 0.0;
+uniform float sinar = 0.0; uniform int sinar_sampel = 8; uniform float sinar_aktif = 1.0;  // berkas cahaya (god ray)
 void vertex(){ POSITION = vec4(VERTEX.xy,1.0,1.0); }
 vec3 ndc(vec2 uv, float d){
 #if CURRENT_RENDERER == RENDERER_COMPATIBILITY
@@ -24,11 +25,12 @@ void fragment(){
 	float d0 = textureLod(depth_tex,SCREEN_UV,0.0).r;
 	vec4 pv = INV_PROJECTION_MATRIX*vec4(ndc(SCREEN_UV,d0),1.0);
 	vec3 p = pv.xyz/pv.w;
-	vec3 n = normalize(cross(dFdx(p),dFdy(p)));
+	vec3 silang = cross(dFdx(p),dFdy(p));
+	vec3 n = silang/max(length(silang),0.00000001);
 	if (dot(n,p) > 0.0) n = -n;  // selalu menghadap kamera
 	float jauh = -p.z;
 	float occ = 0.0;
-	if (jauh < 60.0) {
+	if (jauh < 60.0 && jumlah > 0) {
 		vec2 r = vec2(PROJECTION_MATRIX[0][0],abs(PROJECTION_MATRIX[1][1]))*radius*0.5/jauh;
 		r = min(r,vec2(0.08));
 		float putar = fract(52.9829189*fract(dot(FRAGCOORD.xy,vec2(0.06711056,0.00583715))))*6.2831853;
@@ -47,11 +49,35 @@ void fragment(){
 		vec3 arah = normalize(mat3(INV_VIEW_MATRIX)*p);
 		float mu = max(dot(arah,arah_surya),0.0);
 		float rendah = 1.0-smoothstep(0.0,0.35,arah.y);
-		kabut = (1.0-exp(-(jauh-60.0)*0.0012))*tebal*mix(0.6,1.0,rendah);
+		float tinggi = (INV_VIEW_MATRIX*vec4(p,1.0)).y;  // kabut ketinggian: lembah lebih pekat, puncak lebih jernih
+		kabut = (1.0-exp(-(jauh-60.0)*0.0012))*tebal*mix(0.6,1.0,rendah)*mix(1.25,0.75,smoothstep(0.0,160.0,tinggi));
 		warna = mix(udara,surya,mu*mu*mu*0.75);
 	}
-	float a = 1.0-(1.0-occ)*(1.0-kabut);
-	ALBEDO = warna*kabut/max(a,0.0001); ALPHA = a;
+	// god ray: dari piksel ini melangkah ke arah matahari, menghitung berapa sampel yang langit
+	float s = 0.0;
+	vec3 ms = mat3(VIEW_MATRIX)*arah_surya;
+	float daya = sinar*sinar_aktif;
+	if (daya > 0.004 && ms.z < -0.2) {
+		vec4 cs = PROJECTION_MATRIX*vec4(ms,0.0);
+		vec2 matahari = cs.xy/cs.w*0.5+0.5;
+		vec2 beda = matahari-SCREEN_UV;
+		float dekat = 1.0-smoothstep(0.1,0.9,length(beda*vec2(VIEWPORT_SIZE.x/VIEWPORT_SIZE.y,1.0)));
+		if (dekat*daya > 0.004) {  // di bawah ~1/255 tidak terlihat: lewati sampel depth
+			float acak = fract(52.9829189*fract(dot(FRAGCOORD.xy,vec2(0.00583715,0.06711056))));
+			float terang = 0.0;
+			for (int i = 0; i < sinar_sampel; i++) {
+				vec2 uv = SCREEN_UV+beda*((float(i)+acak)/float(sinar_sampel))*0.9;
+				if (uv == clamp(uv,vec2(0.0),vec2(1.0))) {
+					float d = textureLod(depth_tex,uv,0.0).r;
+					if (d < 0.000001 || d > 0.999999) terang += 1.0;
+				}
+			}
+			s = terang/float(sinar_sampel)*dekat*daya*smoothstep(0.2,0.5,-ms.z)*(0.92+0.08*sin(TIME*0.4));
+		}
+	}
+	float dasar = 1.0-(1.0-occ)*(1.0-kabut);
+	float a = 1.0-(1.0-dasar)*(1.0-s);
+	ALBEDO = (warna*kabut*(1.0-s)+surya*s)/max(a,0.0001); ALPHA = a;
 }"""
 	var m := ShaderMaterial.new(); m.shader = sh; m.render_priority = -127
 	var quad := QuadMesh.new(); quad.size = Vector2(2,2); quad.material = m

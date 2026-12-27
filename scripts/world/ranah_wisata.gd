@@ -15,6 +15,7 @@ var t := 0.0; var sync_t := 0.0
 func _ready() -> void:
 	sungai(); air_terjun(); danau(); nagari(); warung_kelok(); ngarai(); bundaran(); jalanan(); langit()
 	preload("res://scripts/world/gapura.gd").build(self)
+	preload("res://scripts/world/pemandangan.gd").build(self)
 	var m := StandardMaterial3D.new(); m.vertex_color_use_as_albedo = true; m.vertex_color_is_srgb = true; m.roughness = 0.9
 	game.batch(game.bulat(),game.bulat_mat(true),box,"",0,420.0); game.batch(PrismMesh.new(),game.atap_mat(true),prism,"",0,600.0)
 	var orb := SphereMesh.new(); orb.radius = 0.5; orb.height = 1.0; orb.radial_segments = 16; orb.rings = 8

@@ -87,7 +87,9 @@ void fragment() {
 	tanah = clamp((tanah - 0.5)*2.2 + 0.5 + (halus.g - halus.r)*0.6*step(0.001, tanah), 0.0, 1.0);
 
 	vec3 warna = mix(c, vec3(0.45, 0.34, 0.22), tanah*(1.0 - coklat)*0.65);
-	warna = mix(warna, vec3(0.44, 0.41, 0.37), batu*(1.0 - pasir)*0.7);
+	float lapis = smoothstep(-0.3, 0.6, sin(dunia.y*0.9 + luas.b*7.0));  // lapisan batuan
+	warna = mix(warna, mix(vec3(0.38, 0.35, 0.31), vec3(0.50, 0.43, 0.33), lapis), batu*(1.0 - pasir)*0.7);
+	warna *= mix(vec3(1.0), vec3(0.87, 0.96, 0.87), smoothstep(0.46, 0.22, luas.g)*(1.0 - tanah)*(1.0 - batu));
 	float butir = mix(halus.r, halus.g, tanah);
 	butir = mix(butir, halus.a, pasir);
 	butir = mix(butir, tebing, batu);
@@ -98,6 +100,10 @@ void fragment() {
 	// peta normal: kemiringan tiap lapisan diubah ke arah dunia, jadi tidak perlu tangent di mesh
 	vec3 n = normalize(tegak);
 	float jarak = distance(dunia, CAMERA_POSITION_WORLD);
+	// bidang bersegi hanya di batuan; rumput, bahu dan sekitar jalan tetap halus
+	vec3 segi_batu = normalize(cross(px, py));
+	if (dot(segi_batu, n) < 0.0) segi_batu = -segi_batu;
+	n = normalize(mix(n, segi_batu, batu*(1.0 - pasir)*0.75*(1.0 - smoothstep(150.0, 350.0, jarak))));
 	float rata = 1.0 - smoothstep(80.0, 160.0, jarak);
 	vec2 datar = vec2(0.0);
 	if (rata > 0.0) {
