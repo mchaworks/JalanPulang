@@ -220,7 +220,7 @@ impl JpTerrain {
         if coast > 0.3 && p.length() as f64 > r2(z.atan2(x)) + 20.0 {
             c = hex(0xe8d5a4);
         }
-        darken(c, noise(x / 11.0, z / 11.0) * 0.16)
+        darken(c, 0.08)
     }
 }
 

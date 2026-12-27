@@ -34,6 +34,8 @@ func _ready() -> void:
 	rb_rebuild()  # tabrakan benda bundar siap sebelum pemain bisa berjalan
 	drape_commit()
 	var life := preload("res://scripts/world/ranau_life.gd").new(); life.game = self; add_child(life)
+	var malam := preload("res://scripts/env/malam.gd").new(); malam.game = self; add_child(malam)
+	var wisata := preload("res://scripts/wisata_aksi.gd").new(); wisata.game = self; add_child.call_deferred(wisata)
 	var bensin := preload("res://scripts/bensin.gd").new()
 	bensin.game = self
 	hud = load("res://hud.gd").new(); hud.game = self
@@ -70,7 +72,7 @@ func _process(delta: float) -> void:
 	var dt := minf(delta,0.05)
 	drive(dt)
 	langkah_naik(dt)
-	if foot: walk(dt)
+	if foot and not wisata_aktif: walk(dt)
 	bike.position = pos; bike.rotation.y = yaw
 	tilt = tilt.lerp(slope_pose(pos,yaw),minf(1.0,dt*12.0))
 	body.rotation = Vector3(-pit-tilt.x+dive,0,-lean); body.position.y = (0.68 if pit > 0 else 0.75)*sin(absf(pit))+susp+tilt.y

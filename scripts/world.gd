@@ -105,7 +105,7 @@ func chunk_arrays(h: PackedFloat32Array, x0: float, z0: float, s: int, drop: flo
 			# versi jauh diturunkan dekat jalan supaya tidak menembus aspal
 			if s > 1 and road_dist(x,z) < 22: y -= 1.0
 			if z > 1150.0 and absf(x) <= 450.0: c = Sumbar.color(self,x,z,y,1.0-normal.y)
-			v.append(Vector3(x,y,z)); nm.append(normal); col.append(c.darkened(noise(x/11,z/11)*0.16))
+			v.append(Vector3(x,y,z)); nm.append(normal); col.append(c.darkened(0.08))
 	for i in n-1:
 		for j in n-1:
 			var a := i*n+j; var b := a+n
@@ -519,9 +519,7 @@ uniform vec3 deep : source_color; uniform vec3 mid : source_color; uniform vec3 
 uniform float disc = 1.0; uniform float rain = 0.0;
 uniform vec3 sun_dir = vec3(0.0,1.0,0.0); uniform vec3 sun_color : source_color = vec3(0.0);
 uniform sampler2D depth_map : filter_linear, repeat_disable; uniform float has_depth = 0.0; uniform float murk = 0.0;
-uniform sampler2D acak : filter_linear, repeat_enable;
 varying vec3 w;
-vec2 vn(vec2 p){ vec2 i = floor(p); vec2 f = fract(p); f = f*f*(3.0-2.0*f); return textureLod(acak,(i+f+0.5)/256.0,0.0).rg; }
 void vertex(){ w = (MODEL_MATRIX*vec4(VERTEX,1.0)).xyz; VERTEX.y += sin(w.x*0.35+TIME*1.1)*0.035+sin(w.z*0.55-TIME*0.8)*0.025; }
 void fragment(){
 	if (disc > 0.5 && distance(UV,vec2(0.5)) > 0.5) discard;
@@ -534,7 +532,6 @@ void fragment(){
 	float depth = 1.0;  // 0 = garis air, 1 = dalam; dari peta kedalaman tanah asli
 	if (has_depth*disc > 0.5) depth = texture(depth_map,(w.xz-vec2(-320.0,-155.0))/vec2(300.0,490.0)).r;
 	c = mix(vec3(0.19,0.2,0.11),c,smoothstep(0.0,0.45,depth));  // dasar berpasir kelihatan di tepi
-	c *= 0.9+0.2*vn(w.xz*0.007).r;  // rona air bervariasi lembut
 	c = mix(c,shallow,smoothstep(0.1,0.45,depth)*(1.0-smoothstep(0.45,0.9,depth))*0.35*has_depth);  // pita dangkal
 	ALBEDO = mix(c,sky_color,0.06+f*0.52);
 	if (rain > 0.01) {
@@ -542,14 +539,10 @@ void fragment(){
 		float phase = fract(TIME*1.3+fract(sin(dot(cell,vec2(12.9,78.2)))*43758.5));
 		ALBEDO += vec3(0.18)*rain*(1.0-smoothstep(0.0,0.06,abs(length(local)-phase*0.5)))*(1.0-phase);
 	}
-	// riak dari noise: tidak berulang, dengan petak air tenang dan petak berangin
-	float angin = mix(0.35,1.25,smoothstep(0.35,0.65,vn(w.xz*0.018+vec2(TIME*0.02,-TIME*0.013)).r));
-	vec2 a1 = w.xz*0.55+vec2(TIME*0.35,TIME*0.22); vec2 a2 = w.xz*1.9-vec2(TIME*0.5,-TIME*0.4);
-	float dekat = 1.0-smoothstep(25.0,90.0,distance(w,CAMERA_POSITION_WORLD));
-	vec2 n = (vn(a1)-0.5)*0.075;
-	if (dekat > 0.0) n += (vn(a2)-0.5)*0.022*dekat;
-	n *= angin;
-	NORMAL = normalize(NORMAL+(VIEW_MATRIX*vec4(n.x,0.0,n.y,0.0)).xyz);
+	// low poly: air datar, normal mengikuti bidang gelombang
+	vec3 bidang = normalize(cross(dFdx(VERTEX),dFdy(VERTEX)));
+	NORMAL = dot(bidang,VIEW) < 0.0 ? -bidang : bidang;
+	vec2 n = vec2(0.0);
 	if (disc > 0.5) {
 		// pantulan Gunung Seminung: profil gunung dihitung langsung, tanpa render kedua
 		vec3 eye = normalize(w-CAMERA_POSITION_WORLD);
@@ -575,10 +568,6 @@ void fragment(){
 	ROUGHNESS = 0.3; SPECULAR = 0.12; ALBEDO *= 0.7;
 }"""
 	water_mat.shader = sh
-	var rng := RandomNumberGenerator.new(); rng.seed = 7
-	var bytes := PackedByteArray(); bytes.resize(256*256*2)
-	for i in bytes.size(): bytes[i] = rng.randi() & 255
-	water_mat.set_shader_parameter("acak",ImageTexture.create_from_image(Image.create_from_data(256,256,false,Image.FORMAT_RG8,bytes)))
 	water_mat.set_shader_parameter("disc",1.0)
 	for k in [["deep","0e3d5e"],["mid","1d718c"],["shallow","58b3a4"]]: water_mat.set_shader_parameter(k[0],Color(k[1]))
 	var plane := PlaneMesh.new(); plane.size = Vector2(300,490); plane.subdivide_width = 48; plane.subdivide_depth = 72
@@ -782,7 +771,7 @@ const TREE_CUT := "if (length(VERTEX) < 2.2) discard; "
 # discard bisa mematikan early-Z di GPU HP, jadi hanya petak dekat kamera yang memakainya
 func tree_mats() -> Array:
 	if not _tree_mats.is_empty(): return _tree_mats
-	var code := "shader_type spatial; render_mode cull_disabled; "+Angin.KODE+"uniform float glow = 0.12; uniform float lod_sisi = 0.0; uniform float lod_r = 100000.0; uniform vec2 mata; varying float ty; varying vec3 lp; void vertex(){ ty = VERTEX.y; lp = VERTEX; float k = max(VERTEX.y-1.5,0.0); VERTEX.xz += angin(MODEL_MATRIX,TIME,0.006,0.01,1.4)*k; if (lod_sisi != 0.0) { vec2 p = MODEL_MATRIX[3].xz; float d = distance(p,mata) + fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453)*24.0 - 12.0; if ((d-lod_r)*lod_sisi > 0.0) VERTEX = vec3(0.0); } } void fragment(){ if (length(VERTEX) < 2.2) discard; vec3 c = COLOR.rgb * mix(vec3(0.86,0.9,0.92),vec3(1.14,1.11,0.96),clamp((ty-2.0)/7.0,0.0,1.0)); c *= 1.0-0.16*step(c.g*1.08,c.r)*step(0.5,fract((lp.x*1.7+lp.z*2.3)*5.0+sin(lp.y*3.0)))*(1.0-smoothstep(12.0,30.0,length(VERTEX))); if (!OUTPUT_IS_SRGB) c = pow(c,vec3(2.2)); ALBEDO = c; EMISSION = c*glow; ROUGHNESS = 0.95; }"
+	var code := "shader_type spatial; render_mode cull_disabled; "+Angin.KODE+"uniform float glow = 0.12; uniform float lod_sisi = 0.0; uniform float lod_r = 100000.0; uniform vec2 mata; varying float ty; varying vec3 lp; void vertex(){ ty = VERTEX.y; lp = VERTEX; float k = max(VERTEX.y-1.5,0.0); VERTEX.xz += angin(MODEL_MATRIX,TIME,0.006,0.01,1.4)*k; if (lod_sisi != 0.0) { vec2 p = MODEL_MATRIX[3].xz; float d = distance(p,mata) + fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453)*24.0 - 12.0; if ((d-lod_r)*lod_sisi > 0.0) VERTEX = vec3(0.0); } } void fragment(){ if (length(VERTEX) < 2.2) discard; vec3 c = COLOR.rgb * mix(vec3(0.86,0.9,0.92),vec3(1.14,1.11,0.96),clamp((ty-2.0)/7.0,0.0,1.0)); if (!OUTPUT_IS_SRGB) c = pow(c,vec3(2.2)); ALBEDO = c; EMISSION = c*glow; ROUGHNESS = 0.95; }"
 	var solid := code.replace(TREE_CUT,"")
 	# pohon jauh bentuknya tertutup: sisi belakang tidak perlu digambar
 	if LowPoly.AKTIF:  # bidang datar bersegi pada daun dan batang

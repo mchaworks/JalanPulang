@@ -6,7 +6,7 @@ var mesin := false; var starter_t := 0.0; var jalu_bawah := true
 var naik := 0.0; var naik_arah := 0; var naik_sisi := 1.0; var naik_dari := Vector3.ZERO  # animasi naik/turun
 const LAMA_SPION := 1.7  # detik per tangan: meraih, memutar, kembali
 var spion_t := -1.0  # >= 0 selama animasi spion (kiri dulu, lalu kanan)
-var foot := true; var fallen := false; var ppos := Vector3(603,0,-1); var pyaw := 0.876
+var malam_kuat := 0.0; var wisata_aktif := false; var foot := true; var fallen := false; var ppos := Vector3(603,0,-1); var pyaw := 0.876
 var hud_fade := true; var in_menu := false; var menu_t := 0.0; var cam_mode := 1; var look := Vector2.ZERO; var assist := true; var wet := false
 var bike := Node3D.new(); var body: Node3D; var ped: Node3D; var cam := Camera3D.new()
 var udara: ShaderMaterial  # hamburan atmosfer (scripts/env/ao.gd)

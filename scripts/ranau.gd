@@ -168,17 +168,13 @@ uniform vec3 haze : source_color; uniform float light = 1.0; uniform float haze_
 uniform vec3 sun_dir = vec3(0.6,0.55,-0.4);
 varying vec3 w; varying vec3 n; varying float rona;
 void vertex(){ w = VERTEX; n = NORMAL; rona = COLOR.r; vec3 d = VERTEX-CAMERA_POSITION_WORLD; float m = length(d); if (m > 850.0) VERTEX = CAMERA_POSITION_WORLD+d*((850.0+(m-850.0)*0.05)/m); }
-float h21(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
-float vn(vec2 p){ vec2 i = floor(p); vec2 f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y); }
 void fragment(){
-	vec2 q = vec2(w.x+w.z, w.y*1.6);
-	float broad = vn(q/70.0)*0.65+vn(q/27.0)*0.35;  // petak hutan lebat, semak, dan ladang
-	float crown = vn(q/8.0);  // tajuk pohon
+	float broad = 0.5;
 	vec3 c = mix(vec3(0.16,0.27,0.13),vec3(0.21,0.33,0.15),smoothstep(0.35,0.65,broad));
 	c = mix(c,vec3(0.28,0.35,0.15),smoothstep(0.62,0.72,broad)*(1.0-smoothstep(0.12,0.32,w.y/top)));  // kebun di kaki gunung
-	c *= (0.82+0.36*rona)*(0.97+0.06*crown);
+	c *= (0.92+0.16*rona);
 	float steep = 1.0-clamp(abs(n.y),0.0,1.0);
-	float rock = smoothstep(0.68,0.9,w.y/top+(broad-0.5)*0.35+steep*0.12);
+	float rock = smoothstep(0.68,0.9,w.y/top+steep*0.12);
 	c = mix(c,vec3(0.27,0.30,0.20),rock*0.35);
 	c *= (0.45+0.9*clamp(dot(n,normalize(sun_dir)),0.0,1.0))*light;
 	ALBEDO = mix(mix(c,haze,clamp(haze_mix+0.05+0.18*(1.0-smoothstep(0.0,top*0.45,w.y)),0.0,0.9)),haze,thick);

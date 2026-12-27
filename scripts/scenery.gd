@@ -416,7 +416,7 @@ func build_sea() -> void:
 				st.set_uv(Vector2(out,a*920.0))
 				st.add_vertex(Vector3(cos(a)*(r2(a)+out),SEA_Y,sin(a)*(r2(a)+out)))
 	var sh := Shader.new()
-	sh.code = "shader_type spatial; render_mode cull_disabled; void fragment(){ float d = UV.x; vec3 c = mix(vec3(0.12,0.62,0.6),vec3(0.015,0.17,0.36),smoothstep(75.0,300.0,d)); float wave = sin(d*0.16+TIME*1.6+sin(UV.y*0.05)*2.0+sin(UV.y*0.13)); float foam = smoothstep(0.93,1.0,wave)*(1.0-smoothstep(100.0,210.0,d)); ALBEDO = mix(c,vec3(0.95),foam); if (!OUTPUT_IS_SRGB) ALBEDO = pow(ALBEDO,vec3(2.2)); vec2 n = vec2(sin(d*0.9+TIME*2.1)+sin(UV.y*0.7-TIME*1.3), sin(UV.y*1.1+TIME*1.7)+sin(d*0.37-TIME))*0.05; NORMAL = normalize(NORMAL+(VIEW_MATRIX*vec4(n.x,0.0,n.y,0.0)).xyz); ROUGHNESS = 0.16; METALLIC = 0.15; }"
+	sh.code = "shader_type spatial; render_mode cull_disabled; void fragment(){ float d = UV.x; vec3 c = mix(vec3(0.12,0.62,0.6),vec3(0.015,0.17,0.36),smoothstep(75.0,300.0,d)); float wave = sin(d*0.16+TIME*1.6+sin(UV.y*0.05)*2.0+sin(UV.y*0.13)); float foam = smoothstep(0.93,1.0,wave)*(1.0-smoothstep(100.0,210.0,d)); ALBEDO = mix(c,vec3(0.95),foam); if (!OUTPUT_IS_SRGB) ALBEDO = pow(ALBEDO,vec3(2.2)); ROUGHNESS = 0.16; METALLIC = 0.15; }"
 	var m := ShaderMaterial.new(); m.shader = sh
 	inst(st.commit(),m)
 
@@ -775,6 +775,7 @@ func apply_light(dt: float) -> void:
 			*(1.0-smoothstep(0.5,0.95,lerpf(a[8],b[8],w)))*(1.0-0.5*mist*morning))  # malam (bulan) dan kabut pagi
 	var night := lerpf(a[8],b[8],w)
 	var lamps := maxf(night,maxf(rain_mix*0.35,fog_mix*0.5))
+	malam_kuat = smoothstep(0.5,0.95,night)*(1.0-cover)*(1.0-fog_mix)*(1.0-rain_mix)
 	lamp_mat.emission_energy_multiplier = night*2.0+(lamps-night)
 	kaca_mat.emission_energy_multiplier = lamp_mat.emission_energy_multiplier
 	headlight.light_energy = lamps*7.0; headlight.visible = mesin and lamps > 0.05
@@ -1123,25 +1124,10 @@ void vertex(){
 	VERTEX = (c*(s*0.5-r)+NORMAL*r)/s;
 	sz = s; lp = VERTEX*s + vec3(fract(dot(MODEL_MATRIX[3].xyz,vec3(0.37,0.71,0.53)))*17.0);
 }
-float h(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
-float vn(vec2 p){ vec2 i = floor(p); vec2 f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); }
 void fragment(){
-	vec3 c = COLOR.rgb;
-	vec3 ax = (sz.x >= sz.y && sz.x >= sz.z) ? vec3(1,0,0) : (sz.z >= sz.y ? vec3(0,0,1) : vec3(0,1,0));  // serat ikut sisi terpanjang
-	float u = dot(lp,ax); float v = dot(lp,vec3(1.0)-ax);
-	float t = (vn(vec2(u,v)*14.0)-0.5)*0.14;  // cat dan kain
-	if (c.r > c.g*1.12 && c.g > c.b*1.1 && c.r < 0.75) {  // kayu: serat dan sambungan papan
-		t = (vn(vec2(u*1.6,v*38.0))-0.5)*0.45+(vn(vec2(u*5.0,v*11.0))-0.5)*0.22-step(fract(v/0.2),0.05)*0.3;
-	} else if (max(c.r,max(c.g,c.b))-min(c.r,min(c.g,c.b)) < 0.08 && c.r < 0.75) {  // batu, semen, besi
-		t = (vn(vec2(u,v)*23.0)-0.5)*0.32+(vn(vec2(u,v)*3.0)-0.5)*0.22;
-	}
-	c *= 1.0+t*0.2*(1.0-smoothstep(14.0,45.0,length(VERTEX)));
-	vec2 b = lp.xz+lp.y*0.3;
-	float lembap = 0.0;
-	if (hujan > 0.01) lembap = hujan*smoothstep(0.56-0.3*hujan,0.72-0.3*hujan,vn(b*1.6)*0.7+vn(b*5.0)*0.3);  // basah hanya saat hujan
-	c *= 1.0-0.2*lembap;
+	vec3 c = COLOR.rgb * (1.0-0.2*hujan);
 	if (srgb && !OUTPUT_IS_SRGB) c = pow(c,vec3(2.2));
-	ALBEDO = c; ROUGHNESS = mix(0.92,0.18,lembap);
+	ALBEDO = c; ROUGHNESS = mix(0.92,0.5,hujan);
 }"""
 		_bulat_mat = ShaderMaterial.new(); _bulat_mat.shader = sh
 	if not srgb: return _bulat_mat

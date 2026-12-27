@@ -420,14 +420,10 @@ func ngarai() -> void:
 	# Lobang Jepang di kaki tebing selatan
 	var tx := -222.0; var tz := S.river_z(tx)-39.0
 	var at := ground_at(tx,tz)
-	put(box,at,Vector3(3.2,3.2,0.6),"0e0c0a",0.0,Vector3(0,1.6,-0.3))
-	for x in [-2.0,2.0]: put(box,at,Vector3(1.0,3.8,1.4),"9b968a",0.0,Vector3(x,1.9,0))
-	put(box,at,Vector3(5.4,1.0,1.6),"8a857a",0.0,Vector3(0,4.1,0))
-	for i in 24:
-		var x: float = -4.5+(i%8)*1.3
-		put(ball,at,Vector3(2.6,2.0,2.4)*(0.7+game.hash2(i,81)*0.6),"6f6a55" if i%3 else "4d6b32",i*0.9,Vector3(x,4.6+(i/8)*0.9 if absf(x) < 3.0 else 0.8+(i/8)*1.5,-3.0-(i/8)*0.5))
+	preload("res://scripts/world/goa.gd").build(game,at)
 	folk(tanah(at+Vector3(-1.0,0,2.2)),PI,3); folk(tanah(at+Vector3(1.4,0,2.8)),PI+0.4,0)
-	block(tx,tz-0.6,2.8,0.8)
+	for x: float in [-4.0,4.0]: block(tx+x,tz-1.5,2.0,2.2)
+	block(tx,tz-3.5,2.0,0.8)
 	sign_(tx+5.0,tz+2.0,"Lobang Jepang",2.6)
 	# petani bercaping dan kerbau di sawah
 	for i in 26:

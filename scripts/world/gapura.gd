@@ -51,45 +51,59 @@ static func gate_at(game, c: Vector2, near_r: float, far_r: float, stop: float) 
 			if ok: best = p; score = road
 	return best
 
+# titik di jalan lurus dan rata dekat tempat wisata; [titik, arah jalan, jarak tiang dari as]
+static func di_jalan(game, paths: Array, c: Vector2, r: float, sudah: Array) -> Array:
+	var hasil := []; var skor := INF
+	for id in paths.size():
+		var p: PackedVector2Array = paths[id]
+		for i in range(3,p.size()-3):
+			var a := p[i]; var jarak := a.distance_to(c)
+			var nilai := absf(jarak-(r+12.0))
+			if jarak < r or jarak > r+45.0 or nilai >= skor: continue
+			var d := (p[i+1]-p[i-1]).normalized()
+			if (a-p[i-3]).normalized().dot((p[i+3]-a).normalized()) < 0.97: continue
+			if sudah.any(func(q): return a.distance_to(q) < 60.0): continue
+			var lebar: float = float(game.HALF[game.road_type(id,a)])+2.0
+			var muat := true
+			var tinggi := []
+			for sisi: float in [-lebar,lebar]:
+				var q := a+Vector2(d.y,-d.x)*sisi
+				if game.road_dist(q.x,q.y) < lebar-0.6 or not kosong(game,q,0.8): muat = false
+				tinggi.append(game.hgt(q.x,q.y))
+			if not muat or absf(tinggi[0]-tinggi[1]) > 1.0: continue
+			hasil = [a,d,lebar]; skor = nilai
+	return hasil
+
 static func build(w) -> void:
 	var game = w.game
-	# [indeks spots(), radius gerbang min, maks, setapak berhenti sejauh ini dari pusat]
-	var plan: Array = [[0,40.0,56.0,30.0],[1,12.0,26.0,7.0],[2,10.0,22.0,6.0],[3,16.0,28.0,9.0],
-		[4,8.0,18.0,3.0],[5,8.0,18.0,3.0],[6,10.0,22.0,4.0]]
+	var paths: Array = game.road_net()
 	var list: Array = spots(game)
-	for n in plan:
-		var spot: Array = list[n[0]]
-		var label: String = spot[0]; var c: Vector2 = spot[1]
-		var p := gate_at(game,c,n[1],n[2],n[3])
-		if p == Vector2.INF:
+	var sudah := []
+	for n in [0,1,2,3,4,5,6]:
+		var label: String = list[n][0]
+		var g := di_jalan(game,paths,list[n][1],minf(list[n][2],30.0),sudah)
+		if g.is_empty():
 			print("gapura dilewati: ",label)
 			continue
-		var d := (c-p).normalized(); var side := Vector2(d.y,-d.x)
-		var yaw := atan2(d.x,d.y)
-		var top := 0.0
-		for k: float in [-2.6,2.6]:
+		var p: Vector2 = g[0]; var d: Vector2 = g[1]; var lebar: float = g[2]
+		sudah.append(p)
+		var side := Vector2(d.y,-d.x); var yaw := atan2(d.x,d.y)
+		var top: float = game.hgt(p.x,p.y)
+		for k: float in [-lebar,lebar]:
 			var q := p+side*k
 			var at: Vector3 = w.ground_at(q.x,q.y)
-			top = maxf(top,at.y) if top != 0.0 else at.y
-			w.put(w.box,at,Vector3(0.8,0.6,0.8),"9b968a",yaw,Vector3(0,0.2,0))
-			w.put(w.box,at,Vector3(0.42,4.8,0.42),"6b4a30",yaw,Vector3(0,1.6,0))
-			w.put(w.glow,at,Vector3(0.3,0.3,0.3),"ffd6a0",yaw,Vector3(0,2.6,-0.36))
-			w.block(q.x,q.y,0.3,0.3,yaw)
-		var mid := Vector3(p.x,top+3.8,p.y)
-		w.put(w.box,mid,Vector3(5.8,0.7,0.25),"23352c",yaw)
-		w.gonjong(mid+Vector3(0,0.4,0),yaw,6.4,1.4,0.8)
-		game.sign_at(mid-Vector3(d.x,0,d.y)*0.4,label)
-		var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES); st.set_normal(Vector3.UP)
-		var length := p.distance_to(c)-float(n[3])
-		var parts := maxi(1,ceili(length/1.5))
-		for i in parts:
-			var row: Array = []
-			for f: float in [float(i)/parts,float(i+1)/parts]:
-				var m := p+d*(length*f)
-				for e: float in [-1.4,1.4]:
-					var q := m+side*e
-					var y: float = game.mesh_height(q.x,q.y)
-					row.append(Vector3(q.x,y+0.14,q.y))
-			game.quad(st,row[0],row[1],row[2],row[3],Color("b7ab93").darkened(0.08*(i%2)))
-			game.add_clearing(p+d*(length*float(i)/parts),2.6)
-		game.inst(st.commit(),game.mat(Color.WHITE,true))
+			top = maxf(top,at.y)
+			w.put(w.box,at,Vector3(1.2,0.5,1.2),"77736a",yaw,Vector3(0,0.15,0))
+			w.put(w.box,at,Vector3(0.9,0.5,0.9),"9b968a",yaw,Vector3(0,0.6,0))
+			w.put(w.box,at,Vector3(0.55,5.6,0.55),"6b4a30",yaw,Vector3(0,3.4,0))
+			for y: float in [1.2,4.9]: w.put(w.box,at,Vector3(0.68,0.16,0.68),"c9a24a",yaw,Vector3(0,y,0))
+			w.put(w.glow,at,Vector3(0.3,0.4,0.3),"ffd6a0",yaw,Vector3(0,3.2,0.45))
+			w.block(q.x,q.y,0.45,0.45,yaw)
+			game.add_clearing(q,2.5)
+		var mid := Vector3(p.x,top+5.9,p.y)
+		var bentang := lebar*2.0+0.8
+		w.put(w.box,mid,Vector3(bentang,0.3,0.45),"6b4a30",yaw,Vector3(0,-0.35,0))
+		w.put(w.box,mid,Vector3(bentang,0.7,0.3),"23352c",yaw,Vector3(0,0.15,0))
+		w.put(w.box,mid,Vector3(bentang,0.1,0.36),"c9a24a",yaw,Vector3(0,0.55,0))
+		w.gonjong(mid+Vector3(0,0.65,0),yaw,bentang+1.2,1.6,1.3)
+		game.sign_at(mid-Vector3.UP*0.85,label)
