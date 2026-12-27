@@ -27,3 +27,16 @@ rock = ridge*1.6+noise(2, 6, 0.3, 2.2)*0.8+noise(30, 90)*0.35
 sand = noise(70, 127)*0.8+noise(8, 16, 0.4, 1.5)*0.45
 tex = np.dstack([norm(grass, 0.19), norm(soil, 0.18), norm(rock, 0.17), norm(sand, 0.11)])
 np.round(tex*255).astype(np.uint8).tofile("data/splat.bin")
+
+
+# Peta normal: kemiringan (d/du, d/dv) tiap lapisan, dihitung melingkar supaya tetap bisa diubin.
+def slope(a):
+    a = (a-a.mean())/(a.std()+1e-9)
+    for axis in (0, 1):  # haluskan sedikit supaya pantulan cahaya tidak berbintik
+        a = (np.roll(a, 1, axis)+2*a+np.roll(a, -1, axis))/4
+    return [np.clip(0.5+(np.roll(a, -1, axis)-np.roll(a, 1, axis))*0.5, 0, 1) for axis in (1, 0)]
+
+
+# gambar A: rumput (RG), tanah (BA); gambar B: batu (RG), pasir (BA)
+nm = [np.dstack(slope(p)+slope(q)) for p, q in ((grass, soil), (rock, sand))]
+np.round(np.stack(nm)*255).astype(np.uint8).tofile("data/splat_n.bin")

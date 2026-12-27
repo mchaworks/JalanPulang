@@ -1,0 +1,69 @@
+diff -ru a/scripts/scenery.gd b/scripts/scenery.gd
+--- a/scripts/scenery.gd	2026-12-27 10:08:51.470643491 +0000
++++ b/scripts/scenery.gd	2026-12-27 10:08:51.472646608 +0000
+@@ -16,6 +16,7 @@
+ const Fog := preload("res://scripts/env/fog_controller.gd")
+ var fog_ctl := Fog.new(env)
+ var sky_t := 1.0
++var sun_t := 0.0
+ var fireflies := CPUParticles3D.new()
+ var lamp_mat := StandardMaterial3D.new()
+ var headlight := SpotLight3D.new()
+@@ -742,10 +743,13 @@
+ 	# tahan dulu suasananya, lalu berubah pelan di 40% terakhir
+ 	var w := smoothstep(0.6,1.0,fmod(light_t,DAY_STEP)/DAY_STEP)
+ 	var grey := cover*0.65
+-	sun.rotation_degrees = Vector3(lerpf(a[0],b[0],w),lerp_angle(deg_to_rad(a[1]),deg_to_rad(b[1]),w)*180.0/PI,0)
+-	sun.light_color = Color(a[2]).lerp(Color(b[2]),w).lerp(Color("cfd8e4"),cover*0.6)
+-	sun.light_energy = lerpf(a[3],b[3],w)*(1.0-cover*0.6)
+-	sun.shadow_opacity = lerpf(a[9],b[9],w)*(1.0-cover*0.7)
++	sun_t += dt
++	if sun_t >= 0.2 or sky_now.is_empty():
++		sun_t = 0.0
++		sun.rotation_degrees = Vector3(lerpf(a[0],b[0],w),lerp_angle(deg_to_rad(a[1]),deg_to_rad(b[1]),w)*180.0/PI,0)
++		sun.light_color = Color(a[2]).lerp(Color(b[2]),w).lerp(Color("cfd8e4"),cover*0.6)
++		sun.light_energy = lerpf(a[3],b[3],w)*(1.0-cover*0.6)
++		sun.shadow_opacity = lerpf(a[9],b[9],w)*(1.0-cover*0.7)
+ 	# kabut: kabut pagi di danau, hutan, dan lembah, ditambah cuaca
+ 	var mist := 0.0
+ 	var morning := 1.0-w if i == 0 else w if i == TIMES.size()-1 else 0.0
+diff -ru a/scripts/speedometer.gd b/scripts/speedometer.gd
+--- a/scripts/speedometer.gd	2026-12-27 10:08:51.469865373 +0000
++++ b/scripts/speedometer.gd	2026-12-27 10:08:51.471873481 +0000
+@@ -79,6 +79,8 @@
+ 		arah_sein = baru; t_sein = 0.0  # langsung menyala begitu mulai belok
+ 	else: t_sein += dt
+ 
++var sela_t := 0.0
++
+ func _process(dt: float) -> void:
+ 	if game.mesin and not game.foot:
+ 		if padam > 0.0: t = 0.0; padam = 0.0
+@@ -97,8 +99,13 @@
+ 	diam = _kmh() < (1.3 if diam else 0.7)
+ 	_sein(dt)
+ 	odo += _kmh()*dt/3600.0
+-	c.queue_redraw()
+-	vp.render_target_update_mode = SubViewport.UPDATE_ONCE
++	# orang pertama: 15 Hz (preset rendah) atau 30 Hz; dari luar layarnya kecil, cukup 8 Hz
++	sela_t += dt
++	var sela := 0.125 if game.cam_mode != 1 or game.foot else 0.066 if game.level <= 1 else 0.033
++	if sela_t >= sela-0.004:
++		sela_t = 0.0
++		c.queue_redraw()
++		vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+ 
+ func _halus(a: float, b: float, x: float) -> float:
+ 	var k := clampf((x-a)/(b-a), 0.0, 1.0)
+diff -ru a/scripts/spion.gd b/scripts/spion.gd
+--- a/scripts/spion.gd	2026-12-27 10:08:51.470457580 +0000
++++ b/scripts/spion.gd	2026-12-27 10:08:51.472399100 +0000
+@@ -59,7 +59,7 @@
+ 		if views[i].size.x != px: views[i].size = Vector2i(px,px)
+ 		var c: Camera3D = cams[i][0]
+ 		views[i].msaa_3d = Viewport.MSAA_2X if game.level >= 3 else Viewport.MSAA_DISABLED
+-		c.far = 110.0 if low else 250.0
++		c.far = 110.0 if low else 170.0 if game.level == 1 else 250.0
+ 		if not on: continue  # tidak terlihat: posisinya tidak perlu dihitung
+ 		c.global_position = cams[i][1].global_position
+ 		c.global_basis = game.body.global_basis*Basis(Vector3.UP,-0.2*cams[i][2])

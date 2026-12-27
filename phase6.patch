@@ -1,0 +1,132 @@
+diff -ru a/.github/workflows/apk.yml b/.github/workflows/apk.yml
+--- a/.github/workflows/apk.yml	2026-12-27 10:14:47.127240743 +0000
++++ b/.github/workflows/apk.yml	2026-12-27 10:14:47.128218926 +0000
+@@ -9,6 +9,7 @@
+         include:
+           - {nama: stabil, preset: "Android", file: JalanPulang.apk}
+           - {nama: livekit, preset: "Android LiveKit", file: JalanPulang-livekit.apk}
++          - {nama: mobile, preset: "Android", file: JalanPulang-mobile.apk}
+     steps:
+       - uses: actions/checkout@v4
+       - run: sudo apt-get update && sudo apt-get install -y libpipewire-0.3-0
+@@ -35,6 +36,11 @@
+           printf '[gd_resource type="EditorSettings" format=3]\n[resource]\nexport/android/android_sdk_path = "%s"\nexport/android/java_sdk_path = "%s"\nexport/android/debug_keystore = "%s/debug.keystore"\nexport/android/debug_keystore_user = "androiddebugkey"\nexport/android/debug_keystore_pass = "android"\n' "$ANDROID_HOME" "$JAVA_HOME_17_X64" "$HOME" > $HOME/.config/godot/editor_settings-4.5.tres
+           G=/tmp/Godot_v4.5-stable_linux.x86_64
+           EXTRA=""
++          if [ "${{ matrix.nama }}" = mobile ]; then
++            sed -i 's/rendering_method.mobile="gl_compatibility"/rendering_method.mobile="mobile"/' project.godot
++            sed -i 's/id\.jalanpulang\.game"/id.jalanpulang.game.mobile"/; s/package\/name="Jalan Pulang"/package\/name="JP Mobile"/' export_presets.cfg
++            grep -q 'rendering_method.mobile="mobile"' project.godot
++          fi
+           if [ "${{ matrix.nama }}" = livekit ]; then
+             curl -sSLf -o /tmp/lk.zip https://github.com/NodotProject/godot-livekit/releases/download/v0.4.0/godot-livekit-release.zip
+             unzip -q /tmp/lk.zip -d .
+@@ -48,7 +54,7 @@
+           $G --headless $EXTRA --export-debug "${{ matrix.preset }}" $PWD/${{ matrix.file }} 2>&1 | tee log.txt || code=$?
+           if [ "${code:-0}" != 0 ]; then
+             # editor dengan GDExtension bisa crash saat keluar; di build biasa itu kegagalan sungguhan
+-            if [ "${{ matrix.nama }}" = stabil ]; then exit 1; fi
++            if [ "${{ matrix.nama }}" != livekit ]; then exit 1; fi
+             echo "::warning::export livekit keluar dengan kode $code"
+           fi
+           if grep -A3 "SCRIPT ERROR" log.txt; then exit 1; fi
+diff -ru a/scripts/env/ao.gd b/scripts/env/ao.gd
+--- a/scripts/env/ao.gd	2026-12-27 10:14:47.124001380 +0000
++++ b/scripts/env/ao.gd	2026-12-27 10:14:47.125973808 +0000
+@@ -9,16 +9,23 @@
+ uniform vec3 udara : source_color; uniform vec3 surya : source_color;
+ uniform vec3 arah_surya = vec3(0.0,1.0,0.0); uniform float tebal = 0.0;
+ void vertex(){ POSITION = vec4(VERTEX.xy,1.0,1.0); }
++vec3 ndc(vec2 uv, float d){
++#if CURRENT_RENDERER == RENDERER_COMPATIBILITY
++	return vec3(uv,d)*2.0-1.0;
++#else
++	return vec3(uv*2.0-1.0,d);
++#endif
++}
+ vec3 posisi(vec2 uv, mat4 inv){
+-	vec3 ndc = vec3(uv,textureLod(depth_tex,uv,0.0).r)*2.0-1.0;
+-	vec4 v = inv*vec4(ndc,1.0);
++	vec4 v = inv*vec4(ndc(uv,textureLod(depth_tex,uv,0.0).r),1.0);
+ 	return v.xyz/v.w;
+ }
+ void fragment(){
+ 	float d0 = textureLod(depth_tex,SCREEN_UV,0.0).r;
+-	vec4 pv = INV_PROJECTION_MATRIX*vec4(vec3(SCREEN_UV,d0)*2.0-1.0,1.0);
++	vec4 pv = INV_PROJECTION_MATRIX*vec4(ndc(SCREEN_UV,d0),1.0);
+ 	vec3 p = pv.xyz/pv.w;
+ 	vec3 n = normalize(cross(dFdx(p),dFdy(p)));
++	if (dot(n,p) > 0.0) n = -n;  // selalu menghadap kamera
+ 	float jauh = -p.z;
+ 	float occ = 0.0;
+ 	if (jauh < 60.0) {
+diff -ru a/scripts/perf/perf_log.gd b/scripts/perf/perf_log.gd
+--- a/scripts/perf/perf_log.gd	2026-12-27 10:14:47.124221816 +0000
++++ b/scripts/perf/perf_log.gd	2026-12-27 10:14:47.126195727 +0000
+@@ -6,10 +6,21 @@
+ var game
+ var frames := PackedFloat32Array()
+ var span := 0.0; var total := 0.0
++var jumlah := {"dc":0.0,"tri":0.0,"cpu":0.0,"gpu":0.0,"skrip":0.0,"gerak":0.0}
+ 
+ func _process(dt: float) -> void:
+ 	if not game.stats.visible or game.in_menu:
+-		frames.clear(); span = 0.0; return
++		frames.clear(); span = 0.0
++		for k in jumlah: jumlah[k] = 0.0
++		return
++	var rid := get_viewport().get_viewport_rid()
++	RenderingServer.viewport_set_measure_render_time(rid,true)
++	jumlah["dc"] += Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)
++	jumlah["tri"] += Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)
++	jumlah["cpu"] += RenderingServer.viewport_get_measured_render_time_cpu(rid)
++	jumlah["gpu"] += RenderingServer.viewport_get_measured_render_time_gpu(rid)
++	jumlah["skrip"] += Performance.get_monitor(Performance.TIME_PROCESS)*1000.0
++	if game.vel.length() > 1.0: jumlah["gerak"] += 1.0
+ 	frames.append(dt*1000.0); span += dt; total += dt
+ 	if span < EVERY: return
+ 	frames.sort()
+@@ -19,4 +30,10 @@
+ 		Performance.get_monitor(Performance.MEMORY_STATIC)/mb, Performance.get_monitor(Performance.RENDER_VIDEO_MEM_USED)/mb,
+ 		Performance.get_monitor(Performance.OBJECT_COUNT), Performance.get_monitor(Performance.OBJECT_NODE_COUNT),
+ 		Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT), get_viewport().scaling_3d_scale, Engine.max_fps, game.level])
++	var n := float(frames.size())
++	# gpu=0.0 berarti HP/driver tidak bisa mengukurnya, bukan gratis
++	print("PERF2 renderer=%s gerak=%d%% draw=%.0f segitiga=%.0fk cpu_render=%.1fms gpu=%.1fms skrip=%.1fms" % [
++		RenderingServer.get_current_rendering_method(), roundi(jumlah["gerak"]*100.0/n), jumlah["dc"]/n, jumlah["tri"]/n/1000.0,
++		jumlah["cpu"]/n, jumlah["gpu"]/n, jumlah["skrip"]/n])
++	for k in jumlah: jumlah[k] = 0.0
+ 	frames.clear(); span = 0.0
+diff -ru a/scripts/scenery.gd b/scripts/scenery.gd
+--- a/scripts/scenery.gd	2026-12-27 10:14:47.124120191 +0000
++++ b/scripts/scenery.gd	2026-12-27 10:14:47.126092031 +0000
+@@ -415,7 +415,7 @@
+ 				st.set_uv(Vector2(out,a*920.0))
+ 				st.add_vertex(Vector3(cos(a)*(r2(a)+out),SEA_Y,sin(a)*(r2(a)+out)))
+ 	var sh := Shader.new()
+-	sh.code = "shader_type spatial; render_mode cull_disabled; void fragment(){ float d = UV.x; vec3 c = mix(vec3(0.12,0.62,0.6),vec3(0.015,0.17,0.36),smoothstep(75.0,300.0,d)); float wave = sin(d*0.16+TIME*1.6+sin(UV.y*0.05)*2.0+sin(UV.y*0.13)); float foam = smoothstep(0.93,1.0,wave)*(1.0-smoothstep(100.0,210.0,d)); ALBEDO = mix(c,vec3(0.95),foam); vec2 n = vec2(sin(d*0.9+TIME*2.1)+sin(UV.y*0.7-TIME*1.3), sin(UV.y*1.1+TIME*1.7)+sin(d*0.37-TIME))*0.05; NORMAL = normalize(NORMAL+(VIEW_MATRIX*vec4(n.x,0.0,n.y,0.0)).xyz); ROUGHNESS = 0.16; METALLIC = 0.15; }"
++	sh.code = "shader_type spatial; render_mode cull_disabled; void fragment(){ float d = UV.x; vec3 c = mix(vec3(0.12,0.62,0.6),vec3(0.015,0.17,0.36),smoothstep(75.0,300.0,d)); float wave = sin(d*0.16+TIME*1.6+sin(UV.y*0.05)*2.0+sin(UV.y*0.13)); float foam = smoothstep(0.93,1.0,wave)*(1.0-smoothstep(100.0,210.0,d)); ALBEDO = mix(c,vec3(0.95),foam); if (!OUTPUT_IS_SRGB) ALBEDO = pow(ALBEDO,vec3(2.2)); vec2 n = vec2(sin(d*0.9+TIME*2.1)+sin(UV.y*0.7-TIME*1.3), sin(UV.y*1.1+TIME*1.7)+sin(d*0.37-TIME))*0.05; NORMAL = normalize(NORMAL+(VIEW_MATRIX*vec4(n.x,0.0,n.y,0.0)).xyz); ROUGHNESS = 0.16; METALLIC = 0.15; }"
+ 	var m := ShaderMaterial.new(); m.shader = sh
+ 	inst(st.commit(),m)
+ 
+diff -ru a/scripts/settings.gd b/scripts/settings.gd
+--- a/scripts/settings.gd	2026-12-27 10:14:47.124106902 +0000
++++ b/scripts/settings.gd	2026-12-27 10:14:47.126079596 +0000
+@@ -139,4 +139,4 @@
+ 		var ms := get_process_delta_time()*1000.0
+ 		spike_now = maxf(spike_now,ms); spike_t += ms
+ 		if spike_t >= 1000.0: spike_show = spike_now; spike_now = 0.0; spike_t = 0.0
+-		stats.text = "%d fps · terburuk %d ms · draw call %d · segitiga %dk · memori %d MB" % [Engine.get_frames_per_second(),spike_show,Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)/1000,Performance.get_monitor(Performance.MEMORY_STATIC)/1048576]
++		stats.text = RenderingServer.get_current_rendering_method()+" · %d fps · terburuk %d ms · draw call %d · segitiga %dk · memori %d MB" % [Engine.get_frames_per_second(),spike_show,Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)/1000,Performance.get_monitor(Performance.MEMORY_STATIC)/1048576]
+diff -ru a/scripts/world.gd b/scripts/world.gd
+--- a/scripts/world.gd	2026-12-27 10:14:47.123540708 +0000
++++ b/scripts/world.gd	2026-12-27 10:14:47.125439187 +0000
+@@ -519,7 +519,7 @@
+ 			st.set_normal(Vector3.UP); st.add_vertex(v)
+ 	grass_mesh = st.commit()
+ 	sites()  # harus sudah jadi sebelum dibaca thread
+-	var gsh := Shader.new(); gsh.code = "shader_type spatial;render_mode cull_disabled;uniform float fade = 48.0;uniform float glow = 0.08;varying float h;void vertex(){h=clamp(VERTEX.y/0.7,0.0,1.0);VERTEX *= 1.0-smoothstep(fade*.65,fade,distance((MODEL_MATRIX*vec4(VERTEX,1.)).xyz,CAMERA_POSITION_WORLD));VERTEX.x+=sin(TIME*2.+MODEL_MATRIX[3].x+NODE_POSITION_WORLD.z+float(INSTANCE_ID))*.25*VERTEX.y*VERTEX.y;}void fragment(){ALBEDO=mix(vec3(.24,.33,.1),vec3(.6,.6,.25),h);EMISSION=ALBEDO*glow;NORMAL=(VIEW_MATRIX*vec4(0.,1.,0.,0.)).xyz;}"
++	var gsh := Shader.new(); gsh.code = "shader_type spatial;render_mode cull_disabled;uniform float fade = 48.0;uniform float glow = 0.08;varying float h;void vertex(){h=clamp(VERTEX.y/0.7,0.0,1.0);VERTEX *= 1.0-smoothstep(fade*.65,fade,distance((MODEL_MATRIX*vec4(VERTEX,1.)).xyz,CAMERA_POSITION_WORLD));VERTEX.x+=sin(TIME*2.+MODEL_MATRIX[3].x+NODE_POSITION_WORLD.z+float(INSTANCE_ID))*.25*VERTEX.y*VERTEX.y;}void fragment(){ALBEDO=mix(vec3(.24,.33,.1),vec3(.6,.6,.25),h);if(!OUTPUT_IS_SRGB)ALBEDO=pow(ALBEDO,vec3(2.2));EMISSION=ALBEDO*glow;NORMAL=(VIEW_MATRIX*vec4(0.,1.,0.,0.)).xyz;}"
+ 	grass_mat.shader = gsh
+ 
+ var roadside_done := false

@@ -59,7 +59,7 @@ func _process(_dt: float) -> void:
 		if views[i].size.x != px: views[i].size = Vector2i(px,px)
 		var c: Camera3D = cams[i][0]
 		views[i].msaa_3d = Viewport.MSAA_2X if game.level >= 3 else Viewport.MSAA_DISABLED
-		c.far = 110.0 if low else 250.0
+		c.far = 110.0 if low else 170.0 if game.level == 1 else 250.0
 		if not on: continue  # tidak terlihat: posisinya tidak perlu dihitung
 		c.global_position = cams[i][1].global_position
 		c.global_basis = game.body.global_basis*Basis(Vector3.UP,-0.2*cams[i][2])

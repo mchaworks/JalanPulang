@@ -9,6 +9,7 @@ jobs:
         include:
           - {nama: stabil, preset: "Android", file: JalanPulang.apk}
           - {nama: livekit, preset: "Android LiveKit", file: JalanPulang-livekit.apk}
+          - {nama: mobile, preset: "Android", file: JalanPulang-mobile.apk}
     steps:
       - uses: actions/checkout@v4
       - run: sudo apt-get update && sudo apt-get install -y libpipewire-0.3-0
@@ -35,6 +36,11 @@ jobs:
           printf '[gd_resource type="EditorSettings" format=3]\n[resource]\nexport/android/android_sdk_path = "%s"\nexport/android/java_sdk_path = "%s"\nexport/android/debug_keystore = "%s/debug.keystore"\nexport/android/debug_keystore_user = "androiddebugkey"\nexport/android/debug_keystore_pass = "android"\n' "$ANDROID_HOME" "$JAVA_HOME_17_X64" "$HOME" > $HOME/.config/godot/editor_settings-4.5.tres
           G=/tmp/Godot_v4.5-stable_linux.x86_64
           EXTRA=""
+          if [ "${{ matrix.nama }}" = mobile ]; then
+            sed -i 's/rendering_method.mobile="gl_compatibility"/rendering_method.mobile="mobile"/' project.godot
+            sed -i 's/id\.jalanpulang\.game"/id.jalanpulang.game.mobile"/; s/package\/name="Jalan Pulang"/package\/name="JP Mobile"/' export_presets.cfg
+            grep -q 'rendering_method.mobile="mobile"' project.godot
+          fi
           if [ "${{ matrix.nama }}" = livekit ]; then
             curl -sSLf -o /tmp/lk.zip https://github.com/NodotProject/godot-livekit/releases/download/v0.4.0/godot-livekit-release.zip
             unzip -q /tmp/lk.zip -d .
@@ -48,7 +54,7 @@ jobs:
           $G --headless $EXTRA --export-debug "${{ matrix.preset }}" $PWD/${{ matrix.file }} 2>&1 | tee log.txt || code=$?
           if [ "${code:-0}" != 0 ]; then
             # editor dengan GDExtension bisa crash saat keluar; di build biasa itu kegagalan sungguhan
-            if [ "${{ matrix.nama }}" = stabil ]; then exit 1; fi
+            if [ "${{ matrix.nama }}" != livekit ]; then exit 1; fi
             echo "::warning::export livekit keluar dengan kode $code"
           fi
           if grep -A3 "SCRIPT ERROR" log.txt; then exit 1; fi
@@ -56,5 +62,6 @@ jobs:
           unzip -l ${{ matrix.file }} | grep libjp_native.so  # Rust benar-benar ikut
           unzip -l ${{ matrix.file }} | grep data/erosi.bin
           unzip -l ${{ matrix.file }} | grep data/splat.bin
+          unzip -l ${{ matrix.file }} | grep data/splat_n.bin
       - uses: actions/upload-artifact@v4
         with: {name: "JalanPulang-${{ matrix.nama }}", path: "${{ matrix.file }}"}

@@ -16,6 +16,7 @@ var light_t := 1.0*DAY_STEP  # jam yang sedang tampil; mengejar day_t bila melom
 const Fog := preload("res://scripts/env/fog_controller.gd")
 var fog_ctl := Fog.new(env)
 var sky_t := 1.0
+var sun_t := 0.0
 var fireflies := CPUParticles3D.new()
 var lamp_mat := StandardMaterial3D.new()
 var headlight := SpotLight3D.new()
@@ -68,10 +69,14 @@ func batch(mesh: Mesh, m: Material, list: Array, group := "detail", shadow := 0,
 	var cells := {}
 	for e in list:
 		var o: Vector3 = e[0].origin
-		var k := Vector2i(floori(o.x/CELL),floori(o.z/CELL))
+		var uk: Vector3 = e[0].basis.get_scale().abs()
+		var urut := [uk.x,uk.y,uk.z]; urut.sort()
+		# mungil: sisi terpanjang < 1,2 m dan sisi tengah < 0,6 m (tiang listrik tidak ikut)
+		var mungil := 1 if group == "detail" and far == 0.0 and urut[2] < 1.2 and urut[1] < 0.6 else 0
+		var k := Vector3i(floori(o.x/CELL),floori(o.z/CELL),mungil)
 		if not cells.has(k): cells[k] = []
 		cells[k].append(e)
-	for k in cells: batch_one(mesh,m,cells[k],group,shadow,far)
+	for k in cells: batch_one(mesh,m,cells[k],"rinci" if k.z == 1 else group,shadow,far)
 
 # jarak pandang diukur dari tengah petak: radius petak ikut ditambahkan supaya isi terjauh tidak hilang
 func cell_radius(list: Array) -> float:
@@ -410,7 +415,7 @@ func build_sea() -> void:
 				st.set_uv(Vector2(out,a*920.0))
 				st.add_vertex(Vector3(cos(a)*(r2(a)+out),SEA_Y,sin(a)*(r2(a)+out)))
 	var sh := Shader.new()
-	sh.code = "shader_type spatial; render_mode cull_disabled; void fragment(){ float d = UV.x; vec3 c = mix(vec3(0.12,0.62,0.6),vec3(0.015,0.17,0.36),smoothstep(75.0,300.0,d)); float wave = sin(d*0.16+TIME*1.6+sin(UV.y*0.05)*2.0+sin(UV.y*0.13)); float foam = smoothstep(0.93,1.0,wave)*(1.0-smoothstep(100.0,210.0,d)); ALBEDO = mix(c,vec3(0.95),foam); vec2 n = vec2(sin(d*0.9+TIME*2.1)+sin(UV.y*0.7-TIME*1.3), sin(UV.y*1.1+TIME*1.7)+sin(d*0.37-TIME))*0.05; NORMAL = normalize(NORMAL+(VIEW_MATRIX*vec4(n.x,0.0,n.y,0.0)).xyz); ROUGHNESS = 0.16; METALLIC = 0.15; }"
+	sh.code = "shader_type spatial; render_mode cull_disabled; void fragment(){ float d = UV.x; vec3 c = mix(vec3(0.12,0.62,0.6),vec3(0.015,0.17,0.36),smoothstep(75.0,300.0,d)); float wave = sin(d*0.16+TIME*1.6+sin(UV.y*0.05)*2.0+sin(UV.y*0.13)); float foam = smoothstep(0.93,1.0,wave)*(1.0-smoothstep(100.0,210.0,d)); ALBEDO = mix(c,vec3(0.95),foam); if (!OUTPUT_IS_SRGB) ALBEDO = pow(ALBEDO,vec3(2.2)); vec2 n = vec2(sin(d*0.9+TIME*2.1)+sin(UV.y*0.7-TIME*1.3), sin(UV.y*1.1+TIME*1.7)+sin(d*0.37-TIME))*0.05; NORMAL = normalize(NORMAL+(VIEW_MATRIX*vec4(n.x,0.0,n.y,0.0)).xyz); ROUGHNESS = 0.16; METALLIC = 0.15; }"
 	var m := ShaderMaterial.new(); m.shader = sh
 	inst(st.commit(),m)
 
@@ -738,10 +743,13 @@ func apply_light(dt: float) -> void:
 	# tahan dulu suasananya, lalu berubah pelan di 40% terakhir
 	var w := smoothstep(0.6,1.0,fmod(light_t,DAY_STEP)/DAY_STEP)
 	var grey := cover*0.65
-	sun.rotation_degrees = Vector3(lerpf(a[0],b[0],w),lerp_angle(deg_to_rad(a[1]),deg_to_rad(b[1]),w)*180.0/PI,0)
-	sun.light_color = Color(a[2]).lerp(Color(b[2]),w).lerp(Color("cfd8e4"),cover*0.6)
-	sun.light_energy = lerpf(a[3],b[3],w)*(1.0-cover*0.6)
-	sun.shadow_opacity = lerpf(a[9],b[9],w)*(1.0-cover*0.7)
+	sun_t += dt
+	if sun_t >= 0.2 or sky_now.is_empty():
+		sun_t = 0.0
+		sun.rotation_degrees = Vector3(lerpf(a[0],b[0],w),lerp_angle(deg_to_rad(a[1]),deg_to_rad(b[1]),w)*180.0/PI,0)
+		sun.light_color = Color(a[2]).lerp(Color(b[2]),w).lerp(Color("cfd8e4"),cover*0.6)
+		sun.light_energy = lerpf(a[3],b[3],w)*(1.0-cover*0.6)
+		sun.shadow_opacity = lerpf(a[9],b[9],w)*(1.0-cover*0.7)
 	# kabut: kabut pagi di danau, hutan, dan lembah, ditambah cuaca
 	var mist := 0.0
 	var morning := 1.0-w if i == 0 else w if i == TIMES.size()-1 else 0.0
@@ -782,7 +790,7 @@ func apply_light(dt: float) -> void:
 	# mengubah langit memicu hitung ulang pantulan: jangan tiap frame
 	sky_t += dt
 	var blending := not is_equal_approx(cover,[0.0,0.6,1.0,0.55][weather]) or not is_equal_approx(fog_mix,float(weather == 3)) or not is_equal_approx(rain_mix,float(weather == 2))
-	var every := 0.1 if lag > 0.5 else 0.25 if blending else 1.0
+	var every := 0.1 if lag > 0.5 else 0.25 if blending else 2.0
 	if sky_t < every and not sky_now.is_empty():
 		fog_ctl.tint(sky_now[1])
 		return

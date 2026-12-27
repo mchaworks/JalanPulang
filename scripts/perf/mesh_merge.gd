@@ -4,6 +4,7 @@ extends RefCounted
 
 const MOVING := ["fw","bw","front","rider","needle","tangan","spion_l","spion_r","tangan_l","tangan_r"]
 static var cache := {}
+static var bahan := {}
 
 static func optimize(root: Node3D, key: String) -> void:
 	var groups: Array[Node] = [root]
@@ -72,9 +73,12 @@ static func commit(list: Array) -> ArrayMesh:
 		a[Mesh.ARRAY_INDEX] = b["i"]
 		if b["tex"]: a[Mesh.ARRAY_TEX_UV] = b["u"]
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,a)
-		var m := StandardMaterial3D.new()
-		m.vertex_color_use_as_albedo = true; m.vertex_color_is_srgb = true
-		m.metallic = b["metal"]; m.roughness = b["rough"]; m.albedo_texture = b["tex"]
-		m.cull_mode = BaseMaterial3D.CULL_DISABLED
-		mesh.surface_set_material(mesh.get_surface_count()-1,m)
+		var k := [b["metal"],b["rough"],b["tex"]]
+		if not bahan.has(k):
+			var m := StandardMaterial3D.new()
+			m.vertex_color_use_as_albedo = true; m.vertex_color_is_srgb = true
+			m.metallic = b["metal"]; m.roughness = b["rough"]; m.albedo_texture = b["tex"]
+			m.cull_mode = BaseMaterial3D.CULL_DISABLED
+			bahan[k] = m
+		mesh.surface_set_material(mesh.get_surface_count()-1,bahan[k])
 	return mesh

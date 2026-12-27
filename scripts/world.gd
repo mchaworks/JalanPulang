@@ -34,7 +34,28 @@ func chunk_data(cx: int, cz: int) -> Dictionary:
 	else:
 		for i in 33:
 			for j in 33: h[i*33+j] = hgt_raw(x0+(i-1)*7.5,z0+(j-1)*7.5)
-	return {"near":chunk_arrays(h,x0,z0,1,6.0),"far":chunk_arrays(h,x0,z0,2,10.0),"occ":penghalang(h,x0,z0)}
+	var near := chunk_arrays(h,x0,z0,1,6.0)
+	if not KLIPMAP:
+		return {"near":near,"far":chunk_arrays(h,x0,z0,2,10.0),"occ":penghalang(h,x0,z0)}
+	return {"cx":cx,"cz":cz,"tinggi":tinggi_klipmap(h,near,x0,z0),"warna":near[Mesh.ARRAY_COLOR],"occ":penghalang(h,x0,z0)}
+
+# Tiga tinggi per titik: R = sama dengan tabrakan; G dan B diturunkan di dekat jalan supaya
+# petak besar di kejauhan tidak menembus aspal.
+func tinggi_klipmap(h: PackedFloat32Array, near: Array, x0: float, z0: float) -> PackedFloat32Array:
+	var v: PackedVector3Array = near[Mesh.ARRAY_VERTEX]
+	var out := PackedFloat32Array(); out.resize(31*31*3)
+	for i in 31:
+		for j in 31:
+			var k := i*31+j
+			var y := h[(i+1)*33+j+1]
+			var d := road_dist(x0+i*7.5,z0+j*7.5)
+			var rendah := y
+			if d < 50.0:
+				for a in 3:
+					for b in 3: rendah = minf(rendah,h[(i+a)*33+j+b])
+				rendah -= 1.0
+			out[k*3] = v[k].y; out[k*3+1] = y-1.0 if d < 22.0 else y; out[k*3+2] = rendah
+	return out
 
 # Penghalang untuk occlusion culling: medan kasar (22,5 m) yang selalu di BAWAH tanah asli
 # (tinggi terendah di sekitarnya dikurangi 0,6 m), supaya tidak ada yang hilang padahal terlihat.
@@ -96,10 +117,17 @@ func chunk_arrays(h: PackedFloat32Array, x0: float, z0: float, s: int, drop: flo
 	out[Mesh.ARRAY_VERTEX] = v; out[Mesh.ARRAY_NORMAL] = nm; out[Mesh.ARRAY_COLOR] = col; out[Mesh.ARRAY_INDEX] = idx
 	return out
 
+const KLIPMAP := true  # false = mesh per chunk seperti dulu
+const Klipmap := preload("res://scripts/env/klipmap.gd")
+var klipmap: Node3D
+
 func commit_chunk(d: Dictionary) -> void:
 	if OKLUSI:
 		var oc := ArrayOccluder3D.new(); oc.set_arrays(d["occ"][0],d["occ"][1])
 		var oi := OccluderInstance3D.new(); oi.occluder = oc; add_child(oi)
+	if KLIPMAP:
+		klipmap.isi(d["cx"],d["cz"],d["tinggi"],d["warna"])
+		return
 	for key in ["near","far"]:
 		var m := ArrayMesh.new(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,d[key])
 		var o := inst(m,ground_mat)
@@ -114,6 +142,7 @@ func _chunk_job(c: Vector2i) -> void:
 	terrain_data = chunk_data(c.x,c.y)
 
 func terrain_step() -> void:
+	if klipmap: klipmap.ikuti(cam.global_position,chunk_queue.is_empty() and terrain_task < 0)
 	if terrain_task >= 0:
 		if not WorkerThreadPool.is_task_completed(terrain_task): return
 		WorkerThreadPool.wait_for_task_completion(terrain_task); terrain_task = -1
@@ -128,7 +157,9 @@ func terrain_step() -> void:
 			if e < d: d = e; best = i
 		var next: Vector2i = chunk_queue[best]; chunk_queue.remove_at(best)
 		if d < 160.0*160.0:  # pemain sudah di atasnya: bangun sekarang juga
-			build_chunk(next.x,next.y); return
+			build_chunk(next.x,next.y)
+			if klipmap: klipmap.ikuti(cam.global_position,true)
+			return
 		terrain_task = WorkerThreadPool.add_task(_chunk_job.bind(next))
 
 func _exit_tree() -> void:
@@ -197,7 +228,10 @@ func build_world() -> void:
 	build_road()
 	preload("res://scripts/world/nostalgia.gd").build(self)
 	build_lake()
+	if KLIPMAP:
+		klipmap = Klipmap.new(); add_child(klipmap); klipmap.pasang(ground_mat)
 	build_terrain()
+	if klipmap: klipmap.ikuti(Vector3(ppos.x,0,ppos.z),true)
 	build_grass()
 	build_vegetation()
 
@@ -414,9 +448,9 @@ uniform vec3 deep : source_color; uniform vec3 mid : source_color; uniform vec3 
 uniform float disc = 1.0; uniform float rain = 0.0;
 uniform vec3 sun_dir = vec3(0.0,1.0,0.0); uniform vec3 sun_color : source_color = vec3(0.0);
 uniform sampler2D depth_map : filter_linear, repeat_disable; uniform float has_depth = 0.0; uniform float murk = 0.0;
+uniform sampler2D acak : filter_linear, repeat_enable;
 varying vec3 w;
-float h21(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
-float vn(vec2 p){ vec2 i = floor(p); vec2 f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y); }
+vec2 vn(vec2 p){ vec2 i = floor(p); vec2 f = fract(p); f = f*f*(3.0-2.0*f); return textureLod(acak,(i+f+0.5)/256.0,0.0).rg; }
 void vertex(){ w = (MODEL_MATRIX*vec4(VERTEX,1.0)).xyz; VERTEX.y += sin(w.x*0.35+TIME*1.1)*0.035+sin(w.z*0.55-TIME*0.8)*0.025; }
 void fragment(){
 	if (disc > 0.5 && distance(UV,vec2(0.5)) > 0.5) discard;
@@ -436,10 +470,12 @@ void fragment(){
 		ALBEDO += vec3(0.18)*rain*(1.0-smoothstep(0.0,0.06,abs(length(local)-phase*0.5)))*(1.0-phase);
 	}
 	// riak dari noise: tidak berulang, dengan petak air tenang dan petak berangin
-	float angin = mix(0.35,1.25,smoothstep(0.35,0.65,vn(w.xz*0.018+vec2(TIME*0.02,-TIME*0.013))));
+	float angin = mix(0.35,1.25,smoothstep(0.35,0.65,vn(w.xz*0.018+vec2(TIME*0.02,-TIME*0.013)).r));
 	vec2 a1 = w.xz*0.55+vec2(TIME*0.35,TIME*0.22); vec2 a2 = w.xz*1.9-vec2(TIME*0.5,-TIME*0.4);
 	float dekat = 1.0-smoothstep(25.0,90.0,distance(w,CAMERA_POSITION_WORLD));
-	vec2 n = ((vec2(vn(a1),vn(a1+vec2(37.0,11.0)))-0.5)*0.11+(vec2(vn(a2),vn(a2+vec2(5.0,53.0)))-0.5)*0.05*dekat)*angin;
+	vec2 n = (vn(a1)-0.5)*0.11;
+	if (dekat > 0.0) n += (vn(a2)-0.5)*0.05*dekat;
+	n *= angin;
 	NORMAL = normalize(NORMAL+(VIEW_MATRIX*vec4(n.x,0.0,n.y,0.0)).xyz);
 	if (disc > 0.5) {
 		// pantulan Gunung Seminung: profil gunung dihitung langsung, tanpa render kedua
@@ -459,12 +495,17 @@ void fragment(){
 		ALBEDO = mix(ALBEDO,vec3(0.7,0.74,0.72),(1.0-smoothstep(lap*0.4,lap,depth))*has_depth*0.6);
 	}
 	vec3 wn = normalize(vec3(n.x*2.0,1.0,n.y*2.0));
-	float glint = pow(max(dot(reflect(-normalize(CAMERA_POSITION_WORLD-w),wn),normalize(sun_dir)),0.0),320.0);
-	float path = pow(max(dot(reflect(-normalize(CAMERA_POSITION_WORLD-w),wn),normalize(sun_dir)),0.0),40.0);  // jalur cahaya matahari
+	float kena = max(dot(reflect(-normalize(CAMERA_POSITION_WORLD-w),wn),normalize(sun_dir)),0.0);
+	float glint = pow(kena,320.0);
+	float path = pow(kena,40.0);  // jalur cahaya matahari
 	EMISSION = sun_color*(glint*1.8+path*0.07)*(1.0-rain)*(1.0-murk);
 	ROUGHNESS = 0.3; SPECULAR = 0.12; ALBEDO *= 0.7;
 }"""
 	water_mat.shader = sh
+	var rng := RandomNumberGenerator.new(); rng.seed = 7
+	var bytes := PackedByteArray(); bytes.resize(256*256*2)
+	for i in bytes.size(): bytes[i] = rng.randi() & 255
+	water_mat.set_shader_parameter("acak",ImageTexture.create_from_image(Image.create_from_data(256,256,false,Image.FORMAT_RG8,bytes)))
 	water_mat.set_shader_parameter("disc",1.0)
 	for k in [["deep","0e3d5e"],["mid","1d718c"],["shallow","58b3a4"]]: water_mat.set_shader_parameter(k[0],Color(k[1]))
 	var plane := PlaneMesh.new(); plane.size = Vector2(300,490); plane.subdivide_width = 48; plane.subdivide_depth = 72
@@ -478,7 +519,7 @@ func build_grass() -> void:
 			st.set_normal(Vector3.UP); st.add_vertex(v)
 	grass_mesh = st.commit()
 	sites()  # harus sudah jadi sebelum dibaca thread
-	var gsh := Shader.new(); gsh.code = "shader_type spatial;render_mode cull_disabled;uniform float fade = 48.0;uniform float glow = 0.08;varying float h;void vertex(){h=clamp(VERTEX.y/0.7,0.0,1.0);VERTEX *= 1.0-smoothstep(fade*.65,fade,distance((MODEL_MATRIX*vec4(VERTEX,1.)).xyz,CAMERA_POSITION_WORLD));VERTEX.x+=sin(TIME*2.+MODEL_MATRIX[3].x+NODE_POSITION_WORLD.z+float(INSTANCE_ID))*.25*VERTEX.y*VERTEX.y;}void fragment(){ALBEDO=mix(vec3(.24,.33,.1),vec3(.6,.6,.25),h);EMISSION=ALBEDO*glow;NORMAL=(VIEW_MATRIX*vec4(0.,1.,0.,0.)).xyz;}"
+	var gsh := Shader.new(); gsh.code = "shader_type spatial;render_mode cull_disabled;uniform float fade = 48.0;uniform float glow = 0.08;varying float h;void vertex(){h=clamp(VERTEX.y/0.7,0.0,1.0);VERTEX *= 1.0-smoothstep(fade*.65,fade,distance((MODEL_MATRIX*vec4(VERTEX,1.)).xyz,CAMERA_POSITION_WORLD));VERTEX.x+=sin(TIME*2.+MODEL_MATRIX[3].x+NODE_POSITION_WORLD.z+float(INSTANCE_ID))*.25*VERTEX.y*VERTEX.y;}void fragment(){ALBEDO=mix(vec3(.24,.33,.1),vec3(.6,.6,.25),h);if(!OUTPUT_IS_SRGB)ALBEDO=pow(ALBEDO,vec3(2.2));EMISSION=ALBEDO*glow;NORMAL=(VIEW_MATRIX*vec4(0.,1.,0.,0.)).xyz;}"
 	grass_mat.shader = gsh
 
 var roadside_done := false
@@ -531,13 +572,17 @@ func build_vegetation() -> void:
 # Satu MultiMesh per petak 225 m: batch kecil (banyak node) membebani CPU tiap frame,
 # batch besar (sedikit node) membuat culling tidak berguna. 225 m pas untuk keduanya.
 const TREE_CELL := 150.0
+# Pohon dekat dipetak lebih kecil: lebih sedikit vertex yang dikirim di sekitar batas LOD
+const TREE_CELL_DEKAT := 100.0
 
 func tree_cells(cells: Dictionary, mesh_for: Callable, group: String) -> void:
 	var packed := {}
+	var petak := TREE_CELL_DEKAT if group == "trees_near" else TREE_CELL
 	for key in cells:
-		var k := Vector3i(floori(key.x*150.0/TREE_CELL),floori(key.y*150.0/TREE_CELL),key.z)
-		if not packed.has(k): packed[k] = []
-		packed[k].append_array(cells[key])
+		for t: Transform3D in cells[key]:
+			var k := Vector3i(floori(t.origin.x/petak),floori(t.origin.z/petak),key.z)
+			if not packed.has(k): packed[k] = []
+			packed[k].append(t)
 	var meshes := {}
 	for key in packed:
 		if not meshes.has(key.z): meshes[key.z] = mesh_for.call(key)
@@ -548,7 +593,7 @@ func tree_cells(cells: Dictionary, mesh_for: Callable, group: String) -> void:
 			mm.set_instance_transform(i,list[i])
 			var v := hash2(list[i].origin.x,list[i].origin.z)
 			mm.set_instance_color(i,Color(0.85+v*0.3,0.9+v*0.15,0.85))
-		var o := MultiMeshInstance3D.new(); o.multimesh = mm; o.cast_shadow = 0; o.material_override = tree_mat()
+		var o := MultiMeshInstance3D.new(); o.multimesh = mm; o.cast_shadow = 0; o.material_override = tree_mats()[4]
 		var lo := Vector2(list[0].origin.x,list[0].origin.z); var hi := lo
 		for t in list:
 			lo = lo.min(Vector2(t.origin.x,t.origin.z)); hi = hi.max(Vector2(t.origin.x,t.origin.z))
@@ -579,43 +624,77 @@ func grass_list(k: Vector2i, count: int) -> Array:
 			list.append(Transform3D(Basis(Vector3.UP,hash2(a,b)*6),Vector3(gx,hgt(gx,gz),gz)))
 	return list
 
+# Rumput di thread lain: daftar titik, buffer MultiMesh siap pakai, dan kotak batas petaknya.
 func _grass_job(job: Dictionary) -> void:
-	job["list"] = grass_list(job["k"],job["n"])
+	var list := grass_list(job["k"],job["n"])
+	var buf := PackedFloat32Array(); buf.resize(job["n"]*job["n"]*12)  # sisanya nol, tidak digambar
+	var lo := INF; var hi := -INF
+	for i in list.size():
+		var t: Transform3D = list[i]
+		for r in 3:
+			var o := i*12+r*4
+			buf[o] = t.basis.x[r]; buf[o+1] = t.basis.y[r]; buf[o+2] = t.basis.z[r]; buf[o+3] = t.origin[r]
+		lo = minf(lo,t.origin.y); hi = maxf(hi,t.origin.y)
+	if list.is_empty(): lo = 0.0; hi = 0.0
+	var k: Vector2i = job["k"]
+	job["buf"] = buf; job["jumlah"] = list.size()
+	job["kotak"] = AABB(Vector3(k.x*16-1,lo-1.0,k.y*16-1),Vector3(18,hi-lo+3.0,18))
+
+# Node dan MultiMesh dipakai ulang: saat melaju tidak ada yang dibuat atau dibuang.
+var grass_pool: Array[MultiMeshInstance3D] = []
+var grass_queue: Array[Vector2i] = []
+var grass_at := Vector2i(1 << 30,1 << 30)  # petak yang sedang dipakai
 
 func commit_grass(c: Vector2i) -> void:
 	var k: Vector2i = grass_job["k"]
 	if grass_job["n"] != grass_n or grass.has(k) or maxi(absi(k.x-c.x),absi(k.y-c.y)) > grass_r: return
-	var list: Array = grass_job["list"]
-	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = grass_mesh; mm.instance_count = list.size()
-	for n in list.size(): mm.set_instance_transform(n,list[n])
-	var g := MultiMeshInstance3D.new(); g.multimesh = mm; g.cast_shadow = 0
-	g.material_override = grass_mat
-	add_child(g); grass[k] = g
+	var g: MultiMeshInstance3D = grass_pool.pop_back()
+	if g == null:
+		var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.mesh = grass_mesh
+		g = MultiMeshInstance3D.new(); g.multimesh = mm; g.cast_shadow = 0; g.material_override = grass_mat
+		add_child(g)
+	var cap: int = grass_job["n"]*grass_job["n"]
+	if g.multimesh.instance_count != cap: g.multimesh.instance_count = cap
+	g.multimesh.buffer = grass_job["buf"]
+	g.multimesh.visible_instance_count = grass_job["jumlah"]
+	g.custom_aabb = grass_job["kotak"]
+	g.visible = grass_job["jumlah"] > 0
+	grass[k] = g
+
+# dipanggil saat preset kualitas berubah: jumlah helai per petak ikut berubah
+func grass_reset() -> void:
+	for g in grass.values()+grass_pool: g.queue_free()
+	grass.clear(); grass_pool.clear(); grass_queue.clear()
+	grass_at = Vector2i(1 << 30,1 << 30)
 
 func update_grass(at: Vector3) -> void:
 	var c := Vector2i(floori(at.x/16),floori(at.z/16))
-	# sisir seluruh petak rumput hanya saat pemain pindah petak: 25 panggilan dictionary
-	# tiap frame tidak ada gunanya kalau pemainnya tidak bergerak
-	if c != grass_at and grass_task < 0:
+	# daftar petak hanya disusun ulang saat pemain pindah petak
+	if c != grass_at:
 		grass_at = c
 		for k in grass.keys():
 			if maxi(absi(k.x-c.x),absi(k.y-c.y)) > grass_r:
-				grass[k].queue_free(); grass.erase(k)
-		for r in grass_r+1:
-			for i in range(-r,r+1):
-				for j in range(-r,r+1):
-					var k := c+Vector2i(i,j)
-					if grass.has(k): continue
-					grass_job = {"k":k,"n":grass_n}
-					grass_task = WorkerThreadPool.add_task(_grass_job.bind(grass_job))
-					return
+				grass[k].visible = false; grass_pool.append(grass[k]); grass.erase(k)
+		grass_queue.clear()
+		for i in range(-grass_r,grass_r+1):
+			for j in range(-grass_r,grass_r+1):
+				if not grass.has(c+Vector2i(i,j)): grass_queue.append(c+Vector2i(i,j))
+		# yang dekat pemain dan yang di arah laju (1,2 detik ke depan) lebih dulu
+		var kini := Vector2(at.x,at.z); var depan := kini+(Vector2.ZERO if foot else vel*1.2)
+		var nilai := func(k: Vector2i) -> float:
+			var m := Vector2(k.x*16+8,k.y*16+8)
+			return minf(m.distance_squared_to(kini),m.distance_squared_to(depan))
+		grass_queue.sort_custom(func(a, b): return nilai.call(a) < nilai.call(b))
 	if grass_task >= 0:
 		if not WorkerThreadPool.is_task_completed(grass_task): return
 		WorkerThreadPool.wait_for_task_completion(grass_task); grass_task = -1
 		commit_grass(c)
-		grass_at = Vector2i(1 << 30,1 << 30)
-
-var grass_at := Vector2i(1 << 30,1 << 30)  # petak yang sedang dipakai
+	while not grass_queue.is_empty():
+		var k: Vector2i = grass_queue.pop_front()
+		if grass.has(k): continue
+		grass_job = {"k":k,"n":grass_n}
+		grass_task = WorkerThreadPool.add_task(_grass_job.bind(grass_job))
+		return
 
 var _tree_mats: Array = []  # [dekat kamera, utuh, jauh]
 const TREE_CUT := "if (length(VERTEX) < 2.2) discard; "
@@ -623,24 +702,35 @@ const TREE_CUT := "if (length(VERTEX) < 2.2) discard; "
 # discard bisa mematikan early-Z di GPU HP, jadi hanya petak dekat kamera yang memakainya
 func tree_mats() -> Array:
 	if not _tree_mats.is_empty(): return _tree_mats
-	var code := "shader_type spatial; render_mode cull_disabled; uniform float glow = 0.12; void vertex(){ float k = max(VERTEX.y-1.5,0.0); VERTEX.x += sin(TIME*1.4+NODE_POSITION_WORLD.x+float(INSTANCE_ID))*0.012*k; } void fragment(){ if (length(VERTEX) < 2.2) discard; vec3 c = COLOR.rgb; if (!OUTPUT_IS_SRGB) c = pow(c,vec3(2.2)); ALBEDO = c; EMISSION = c*glow; ROUGHNESS = 0.95; }"
+	var code := "shader_type spatial; render_mode cull_disabled; uniform float glow = 0.12; uniform float lod_sisi = 0.0; uniform float lod_r = 100000.0; uniform vec2 mata; void vertex(){ float k = max(VERTEX.y-1.5,0.0); VERTEX.x += sin(TIME*1.4+NODE_POSITION_WORLD.x+float(INSTANCE_ID))*0.012*k; if (lod_sisi != 0.0) { vec2 p = MODEL_MATRIX[3].xz; float d = distance(p,mata) + fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453)*24.0 - 12.0; if ((d-lod_r)*lod_sisi > 0.0) VERTEX = vec3(0.0); } } void fragment(){ if (length(VERTEX) < 2.2) discard; vec3 c = COLOR.rgb; if (!OUTPUT_IS_SRGB) c = pow(c,vec3(2.2)); ALBEDO = c; EMISSION = c*glow; ROUGHNESS = 0.95; }"
 	var solid := code.replace(TREE_CUT,"")
 	# pohon jauh bentuknya tertutup: sisi belakang tidak perlu digambar
 	for c in [code,solid,solid.replace("render_mode cull_disabled;","render_mode cull_back;")]:
 		var sh := Shader.new(); sh.code = c
 		var m := ShaderMaterial.new(); m.shader = sh; _tree_mats.append(m)
+	# 3 dan 4 = pohon dekat (ber-LOD). 0 dan 1 tetap untuk palem dan pohon destinasi.
+	for i in 2:
+		var m := ShaderMaterial.new(); m.shader = _tree_mats[i].shader
+		m.set_shader_parameter("lod_sisi",1.0); _tree_mats.append(m)
+	_tree_mats[2].set_shader_parameter("lod_sisi",-1.0)
 	return _tree_mats
 
 func tree_mat() -> ShaderMaterial: return tree_mats()[0]
 
 var tree_tick := 0
+var tree_eye := Vector2(INF,INF); var tree_jumlah := -1
 func tree_step(eye: Vector3) -> void:
 	tree_tick = (tree_tick+1)%4
 	if tree_tick != 0: return
+	for i in [2,3,4]: tree_mats()[i].set_shader_parameter("mata",Vector2(eye.x,eye.z))
+	# hanya berubah kalau kamera sudah bergeser 4 m atau ada petak pohon baru
+	var di := Vector2(eye.x,eye.z); var jumlah := get_tree().get_node_count_in_group("trees_near")
+	if jumlah == tree_jumlah and di.distance_squared_to(tree_eye) < 16.0: return
+	tree_eye = di; tree_jumlah = jumlah
 	for o: MultiMeshInstance3D in get_tree().get_nodes_in_group("trees_near"):
 		var mid: Vector2 = o.get_meta("mid")
-		var near := mid.distance_to(Vector2(eye.x,eye.z)) < float(o.get_meta("r"))+16.0
-		var m: ShaderMaterial = tree_mats()[0 if near else 1]
+		var near := mid.distance_to(di) < float(o.get_meta("r"))+20.0
+		var m: ShaderMaterial = tree_mats()[3 if near else 4]
 		if o.material_override != m: o.material_override = m
 
 # peta roughness: tambalan basah (licin) di antara permukaan kering

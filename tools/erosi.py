@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
 """Erosi hidraulik (simulasi tetes air) di atas peta yang sudah ada.
 Hasilnya selisih tinggi (cm, int16) di grid mesh 7,5 m: data/erosi.bin.
-Jalan TIDAK diurus di sini: game mematikan selisih di dekat jalan (terrain_math.gd).
+Urutan: bentuk gunung (punggungan bercabang), erosi air skala besar lalu halus, longsoran,
+terakhir dibatasi menurut jarak ke jalan (tools/jalan.txt) supaya aspal dan lerengnya tetap mulus.
+Butuh numpy dan scipy.
 Pakai: python3 tools/erosi.py [pratinjau.png]"""
 import sys
 import numpy as np
+from scipy import ndimage
 
 STEP, X0, NX, NZ = 7.5, -1350.0, 361, 481
 TAU = 2*np.pi
@@ -122,11 +125,12 @@ def mask():  # 0 = tidak boleh berubah: air, lantai datar, pantai, tepi peta
     return m*ss(0, 45, edge)
 
 
-def erode(h0, batches=900, n=300, life=48, seed=11):
+def erode(h0, step=STEP, batches=900, n=300, life=48, seed=11):
+    NX, NZ = h0.shape
     rng = np.random.default_rng(seed)
-    h = h0/STEP  # satuan sel supaya kemiringan tanpa dimensi
+    h = h0/step  # satuan sel supaya kemiringan tanpa dimensi
     h = h.ravel().copy()
-    gx, gz = np.gradient(h0/STEP)
+    gx, gz = np.gradient(h0/step)
     w = (np.minimum(np.hypot(gx, gz), 1.5)+0.01)[:-1, :-1].ravel()
     w /= w.sum()  # tetes lebih banyak di lereng
     brush = [(i, j, 1.6-np.hypot(i, j)) for i in range(-1, 2) for j in range(-1, 2) if np.hypot(i, j) < 1.6]
@@ -170,7 +174,7 @@ def erode(h0, batches=900, n=300, life=48, seed=11):
             speed = np.sqrt(np.maximum(speed*speed-dh*4.0, 0))
             water = np.where(live, water*0.975, 0)
             px, pz = qx, qz
-    return h.reshape(NX, NZ)*STEP
+    return h.reshape(NX, NZ)*step
 
 
 def blur(d):
@@ -179,14 +183,93 @@ def blur(d):
     return (p[:, :-2]+2*p[:, 1:-1]+p[:, 2:])/4
 
 
+def fbm_ridge(px, pz, wave=300.0, octaves=4):
+    """Noise punggungan: 0 di dasar lembah, 1 di garis puncak; cabang kecil hanya tumbuh di punggungan."""
+    total, amp, norm, gate = 0.0, 1.0, 0.0, 1.0
+    for o in range(octaves):
+        c, sn = np.cos(o*1.9+0.5), np.sin(o*1.9+0.5)  # tiap oktaf diputar: tidak kotak-kotak
+        n = noise((px*c-pz*sn)/wave+o*17.3, (px*sn+pz*c)/wave+o*5.1)
+        v = (1-np.abs(2*n-1))**2
+        total = total+v*amp*gate
+        norm += amp
+        gate = np.clip(v*1.8, 0, 1)
+        amp *= 0.5
+        wave *= 0.5
+    return total/norm
+
+
+def bentuk(h):
+    """Ganti gumpalan membulat di daerah pegunungan dengan puncak, punggungan, dan lembah."""
+    north = ss(930, 1010, z)*(1-ss(430, 520, np.abs(x)))
+    w = ss(1040, 1260, r)*(1-north)+ss(340, 520, np.abs(x))*ss(960, 1150, z)*north
+    wx = x+(noise(x/210+3, z/210)-0.5)*170  # domain warp: punggungan berkelok
+    wz = z+(noise(x/210, z/210+8)-0.5)*170
+    ridge = fbm_ridge(wx, wz)
+    massif = noise(x/520+11, z/520+2)  # ada puncak utama dan pelana, tidak sama tinggi
+    halus = ndimage.gaussian_filter(h, 9)
+    h = lerp(h, halus, 0.7*w)+w*(ridge-0.38)*(70+110*massif)
+    for hx, hz, high, rad in [(-470, -120, 60, 150), (-420, 330, 45, 130), (330, -330, 35, 120)]:
+        d = np.hypot(wx-hx, wz-hz)/rad
+        h += (1-ss(0.2, 1.1, d))*(fbm_ridge(wx, wz, 110.0, 3)-0.45)*high*0.7
+    return h
+
+
+def longsor(h, weight, talus=0.95, iters=60):
+    """Erosi termal: lereng lebih curam dari sudut jatuh runtuh ke bawah, tidak ada paku tajam."""
+    h = h.copy()
+    limit = talus*STEP
+    for _ in range(iters):
+        for axis in (0, 1):
+            d = np.diff(h, axis=axis)
+            move = np.sign(d)*np.maximum(np.abs(d)-limit, 0)*0.22
+            lo = [slice(None)]*2
+            hi = [slice(None)]*2
+            lo[axis], hi[axis] = slice(None, -1), slice(1, None)
+            h[tuple(lo)] += move*weight[tuple(lo)]
+            h[tuple(hi)] -= move*weight[tuple(hi)]
+    return h
+
+
+def jarak_jalan():
+    d = road()[0]
+    for ax, az, bx, bz in np.loadtxt("tools/jalan.txt", delimiter=","):
+        i0, i1 = [int(np.clip((v-X0)/STEP, 0, NX)) for v in (min(ax, bx)-330, max(ax, bx)+330)]
+        j0, j1 = [int(np.clip((v-X0)/STEP, 0, NZ)) for v in (min(az, bz)-330, max(az, bz)+330)]
+        px, pz = x[i0:i1, j0:j1]-ax, z[i0:i1, j0:j1]-az
+        t = np.clip((px*(bx-ax)+pz*(bz-az))/max((bx-ax)**2+(bz-az)**2, 1e-6), 0, 1)
+        d[i0:i1, j0:j1] = np.minimum(d[i0:i1, j0:j1], np.hypot(px-t*(bx-ax), pz-t*(bz-az)))
+    return d
+
+
 before = sumbar(core())
-delta = erode(before)-before
-# buang penurunan menyeluruh: yang dipakai cuma alur dan punggungannya, bentuk peta tetap
-luas = delta.copy()
-for _ in range(36):
-    luas = blur(luas)
-delta = blur(delta-0.9*luas)
-delta = np.where(delta > 0, 1.5*np.tanh(delta/2.5), -6*np.tanh(-delta/5))*mask()
+m = mask()
+m *= 1-(1-ss(45, 75, np.abs(z-rz)))*(ss(20, 45, x)*(1-ss(150, 190, x)))  # air terjun
+dist = jarak_jalan()
+shaped = bentuk(before)
+def lereng(h):  # 0 di dataran (sawah, kebun, lembah jalan), 1 di lereng gunung
+    gx, gz = np.gradient(ndimage.gaussian_filter(h, 4), STEP)
+    return ss(0.07, 0.3, np.hypot(gx, gz))
+
+
+sl = lereng(shaped)
+# skala besar di grid 15 m: lembah utama dan anak sungainya
+coarse = shaped[::2, ::2]
+big = erode(coarse, step=2*STEP, batches=500, life=64, seed=5)-coarse
+big = ndimage.map_coordinates(
+    big, np.mgrid[0:NX, 0:NZ]/2.0, order=1)
+shaped = shaped+np.clip(big, -30, 8)*1.3*sl
+# skala halus: alur di lereng, lalu buang penurunan menyeluruh
+fine = erode(shaped, batches=1100)-shaped
+fine = blur(fine-0.85*ndimage.gaussian_filter(fine, 5))
+fine = np.where(fine > 0, 2.0*np.tanh(fine/2.5), -9*np.tanh(-fine/7))
+target = longsor(shaped+fine*sl, ss(30, 60, dist)*m)
+# batas: perubahan boleh membesar hanya sebanding jarak dari jalan dan dari daerah yang dikunci
+bebas = ndimage.distance_transform_edt(m > 0.02)*STEP
+batas = np.minimum(np.clip((dist-24)*0.38, 0, 110), 0.7*bebas)
+batas = ndimage.gaussian_filter(batas, 1.5)*(dist > 24)
+delta = np.where(batas > 0.05, batas*np.tanh((target-before)/np.maximum(batas, 0.05)), 0)
+delta = blur(delta)*m*(dist > 20)
+delta = np.maximum(delta, np.minimum(0.5-before, 0))  # tidak membuat genangan baru
 delta[np.abs(delta) < 0.05] = 0
 np.round(delta*100).astype("<i2").tofile("data/erosi.bin")
 print("selisih: min %.1f m, max %.1f m, berubah >0,5 m: %.0f%%" % (delta.min(), delta.max(), 100*np.mean(np.abs(delta) > 0.5)))

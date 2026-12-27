@@ -4,10 +4,10 @@ const Shell := preload("res://scripts/ui/shell.gd")
 # skala 3D, bayangan, jarak pandang, radius rumput, kepadatan rumput, pohon detail, pohon jauh,
 # LOD tanah, hiasan, tetes hujan, batas fps, kabut tambahan
 const QUALITY := [
-	[0.75,18.0,1500.0,2,9,140.0,450.0,260.0,350.0,150,30,0.001],
-	[0.8,25.0,1800.0,2,12,180.0,600.0,350.0,500.0,220,60,0.0004],
-	[1.0,40.0,2500.0,3,18,280.0,1000.0,500.0,900.0,400,60,0.0],
-	[1.0,60.0,3000.0,4,20,340.0,1200.0,600.0,1100.0,500,60,0.0]]
+	[0.75,18.0,1500.0,2,9,90.0,450.0,260.0,350.0,150,30,0.001],
+	[0.8,25.0,1800.0,2,12,115.0,600.0,350.0,500.0,220,60,0.0004],
+	[1.0,40.0,2500.0,3,18,200.0,1000.0,500.0,900.0,400,60,0.0],
+	[1.0,60.0,3000.0,4,20,260.0,1200.0,600.0,1100.0,500,60,0.0]]
 var spike_now := 0.0; var spike_show := 0.0; var spike_t := 0.0
 var level := 1; var hot := false; var slow_t := 0.0; var stats: Label; var shell: CanvasLayer; var volume := 0.8
 
@@ -86,25 +86,29 @@ func apply_quality(v: int) -> void:
 	# tiap cascade menggambar ulang semua pelempar bayangan: HP lemah cukup 1
 	sun.directional_shadow_mode = [DirectionalLight3D.SHADOW_ORTHOGONAL,DirectionalLight3D.SHADOW_ORTHOGONAL,
 		DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS,DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS][v]
-	RenderingServer.directional_shadow_atlas_set_size(1024 if v == 0 else 2048,true)
+	RenderingServer.directional_shadow_atlas_set_size(1024 if v <= 1 else 2048,true)
 	sun.shadow_enabled = q[1] > 0; sun.directional_shadow_max_distance = maxf(q[1],1.0)
 	cam.far = q[2]; grass_r = q[3]; grass_n = q[4]; terrain_lod = q[7]; fog_extra = q[11]; sky_t = 1.0
 	grass_mat.set_shader_parameter("fade",16.0*grass_r)
-	for k in grass.keys(): grass[k].queue_free()
-	grass.clear()
-	grass_at = Vector2i(1 << 30,1 << 30)  # paksa update_grass membangun ulang petak sekitarnya
+	if udara: udara.set_shader_parameter("jumlah",4 if v <= 1 else 8)
+	grass_reset()  # paksa update_grass membangun ulang petak sekitarnya
 	var t := get_tree()
-	# petak pohon 150 m beradius ~106 m: ambang di bawah 160 m membuat pohon murahan muncul di sebelah pemain
-	var tree_lod := maxf(q[5],160.0)
-	t.call_group("trees_near","set","visibility_range_end",tree_lod)
-	t.call_group("trees_far","set","visibility_range_begin",tree_lod)
+	# LOD pohon dihitung per pohon di shader; petak hanya dibuang kalau seluruh isinya pasti tidak dipakai
+	var tree_lod: float = q[5]
+	for i in [2,3,4]: tree_mats()[i].set_shader_parameter("lod_r",tree_lod)
+	# 27 m = acakan 12 m + cadangan beda tinggi 15 m
+	for o: GeometryInstance3D in t.get_nodes_in_group("trees_near"):
+		o.visibility_range_end = tree_lod+27.0+float(o.get_meta("r",0.0))
+	for o: GeometryInstance3D in t.get_nodes_in_group("trees_far"):
+		o.visibility_range_begin = maxf(tree_lod-27.0-float(o.get_meta("r",0.0)),0.0)
 	reach_group("trees_far",q[6])
 	t.call_group("terrain_near","set","visibility_range_end",q[7])
 	t.call_group("terrain_far","set","visibility_range_begin",q[7])
 	reach_group("detail",q[8])
+	reach_group("rinci",q[8]*0.45)  # HLOD: kusen dan benda mungil hilang jauh sebelum dinding dan atap
 	reach_group("clutter",[140.0,180.0,260.0,320.0][v])
 	t.call_group("trees_near","set","cast_shadow",1 if v >= 1 else 0)
-	for node in t.get_nodes_in_group("detail"):
+	for node in t.get_nodes_in_group("detail")+t.get_nodes_in_group("rinci"):
 		var mmi := node as MultiMeshInstance3D
 		if mmi and mmi.material_override is StandardMaterial3D and mmi.multimesh.mesh is PrimitiveMesh:
 			mmi.cast_shadow = 1 if v >= 2 else 0
@@ -135,4 +139,4 @@ func settings(dt: float) -> void:
 		var ms := get_process_delta_time()*1000.0
 		spike_now = maxf(spike_now,ms); spike_t += ms
 		if spike_t >= 1000.0: spike_show = spike_now; spike_now = 0.0; spike_t = 0.0
-		stats.text = "%d fps · terburuk %d ms · draw call %d · segitiga %dk · memori %d MB" % [Engine.get_frames_per_second(),spike_show,Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)/1000,Performance.get_monitor(Performance.MEMORY_STATIC)/1048576]
+		stats.text = RenderingServer.get_current_rendering_method()+" · %d fps · terburuk %d ms · draw call %d · segitiga %dk · memori %d MB" % [Engine.get_frames_per_second(),spike_show,Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME),Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)/1000,Performance.get_monitor(Performance.MEMORY_STATIC)/1048576]

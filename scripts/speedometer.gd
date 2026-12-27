@@ -79,6 +79,8 @@ func _sein(dt: float) -> void:
 		arah_sein = baru; t_sein = 0.0  # langsung menyala begitu mulai belok
 	else: t_sein += dt
 
+var sela_t := 0.0
+
 func _process(dt: float) -> void:
 	if game.mesin and not game.foot:
 		if padam > 0.0: t = 0.0; padam = 0.0
@@ -97,8 +99,13 @@ func _process(dt: float) -> void:
 	diam = _kmh() < (1.3 if diam else 0.7)
 	_sein(dt)
 	odo += _kmh()*dt/3600.0
-	c.queue_redraw()
-	vp.render_target_update_mode = SubViewport.UPDATE_ONCE
+	# orang pertama: 15 Hz (preset rendah) atau 30 Hz; dari luar layarnya kecil, cukup 8 Hz
+	sela_t += dt
+	var sela := 0.125 if game.cam_mode != 1 or game.foot else 0.066 if game.level <= 1 else 0.033
+	if sela_t >= sela-0.004:
+		sela_t = 0.0
+		c.queue_redraw()
+		vp.render_target_update_mode = SubViewport.UPDATE_ONCE
 
 func _halus(a: float, b: float, x: float) -> float:
 	var k := clampf((x-a)/(b-a), 0.0, 1.0)

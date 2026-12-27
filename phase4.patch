@@ -1,0 +1,217 @@
+diff -ru a/scripts/env/ao.gd b/scripts/env/ao.gd
+--- a/scripts/env/ao.gd	2026-12-27 10:06:34.978193385 +0000
++++ b/scripts/env/ao.gd	2026-12-27 10:06:34.980090415 +0000
+@@ -5,7 +5,7 @@
+ 	sh.code = """shader_type spatial;
+ render_mode unshaded, blend_mix, depth_test_disabled, depth_draw_never, cull_disabled, fog_disabled;
+ uniform sampler2D depth_tex : hint_depth_texture, filter_nearest, repeat_disable;
+-uniform float radius = 0.7; uniform float kuat = 1.6;
++uniform int jumlah = 8; uniform float radius = 0.7; uniform float kuat = 1.6;
+ uniform vec3 udara : source_color; uniform vec3 surya : source_color;
+ uniform vec3 arah_surya = vec3(0.0,1.0,0.0); uniform float tebal = 0.0;
+ void vertex(){ POSITION = vec4(VERTEX.xy,1.0,1.0); }
+@@ -15,7 +15,9 @@
+ 	return v.xyz/v.w;
+ }
+ void fragment(){
+-	vec3 p = posisi(SCREEN_UV,INV_PROJECTION_MATRIX);
++	float d0 = textureLod(depth_tex,SCREEN_UV,0.0).r;
++	vec4 pv = INV_PROJECTION_MATRIX*vec4(vec3(SCREEN_UV,d0)*2.0-1.0,1.0);
++	vec3 p = pv.xyz/pv.w;
+ 	vec3 n = normalize(cross(dFdx(p),dFdy(p)));
+ 	float jauh = -p.z;
+ 	float occ = 0.0;
+@@ -23,17 +25,16 @@
+ 		vec2 r = vec2(PROJECTION_MATRIX[0][0],abs(PROJECTION_MATRIX[1][1]))*radius*0.5/jauh;
+ 		r = min(r,vec2(0.08));
+ 		float putar = fract(52.9829189*fract(dot(FRAGCOORD.xy,vec2(0.06711056,0.00583715))))*6.2831853;
+-		for (int i = 0; i < 8; i++) {
++		for (int i = 0; i < jumlah; i++) {
+ 			float a = putar+float(i)*2.39996;
+-			vec2 uv = SCREEN_UV+vec2(cos(a),sin(a))*r*sqrt((float(i)+0.5)/8.0);
++			vec2 uv = SCREEN_UV+vec2(cos(a),sin(a))*r*sqrt((float(i)+0.5)/float(jumlah));
+ 			vec3 d = posisi(uv,INV_PROJECTION_MATRIX)-p;
+ 			float l = max(length(d),0.0001);
+ 			occ += max(dot(n,d/l)-0.12,0.0)*(1.0-smoothstep(radius*0.6,radius*1.6,l));
+ 		}
+-		occ = clamp(occ/8.0*kuat,0.0,0.6)*(1.0-smoothstep(35.0,60.0,jauh));
++		occ = clamp(occ/float(jumlah)*kuat,0.0,0.6)*(1.0-smoothstep(35.0,60.0,jauh));
+ 	}
+ 	// makin jauh makin menyatu dengan warna langit, hangat ke arah matahari; langit tidak disentuh
+-	float d0 = textureLod(depth_tex,SCREEN_UV,0.0).r;
+ 	float kabut = 0.0; vec3 warna = vec3(0.0);
+ 	if (jauh > 60.0 && d0 > 0.000001 && d0 < 0.999999) {
+ 		vec3 arah = normalize(mat3(INV_VIEW_MATRIX)*p);
+diff -ru a/scripts/env/tanah.gd b/scripts/env/tanah.gd
+--- a/scripts/env/tanah.gd	2026-12-27 10:06:34.978186217 +0000
++++ b/scripts/env/tanah.gd	2026-12-27 10:06:34.980082418 +0000
+@@ -71,13 +71,18 @@
+ 	vec3 c = COLOR.rgb;
+ 	vec4 halus = texture(splat, dunia.xz*0.22);
+ 	vec4 luas = texture(splat, dunia.xz*0.013);
+-	float tebing = texture(splat, vec2(dunia.y*1.6, dunia.x + dunia.z)*0.06).b;
+ 	float curam = 1.0 - clamp(normalize(tegak).y, 0.0, 1.0);
+ 
+ 	float coklat = smoothstep(-0.02, 0.07, c.r - c.g);
+ 	float tanah = max(coklat, smoothstep(0.06, 0.17, curam + (luas.g - 0.5)*0.14));
+ 	float batu = smoothstep(0.17, 0.33, curam + (luas.b - 0.5)*0.18);
+ 	float pasir = coklat*smoothstep(0.58, 0.72, c.r);
++	// turunan dihitung di luar cabang supaya mipmap tetap benar
++	vec3 px = dFdx(dunia); vec3 py = dFdy(dunia);
++	vec2 uvt = vec2(dunia.y*1.6, dunia.x + dunia.z)*0.06;
++	vec2 tx = dFdx(uvt); vec2 ty = dFdy(uvt);
++	float tebing = 0.5;
++	if (batu > 0.001) tebing = textureGrad(splat, uvt, tx, ty).b;
+ 	// tinggi tiap lapisan ikut menentukan batasnya: kerikil muncul di sela rumput, tidak memudar rata
+ 	tanah = clamp((tanah - 0.5)*2.2 + 0.5 + (halus.g - halus.r)*0.6*step(0.001, tanah), 0.0, 1.0);
+ 
+@@ -91,20 +96,29 @@
+ 	warna *= mix(1.0, 0.73, basah);
+ 
+ 	// peta normal: kemiringan tiap lapisan diubah ke arah dunia, jadi tidak perlu tangent di mesh
+-	vec4 a = texture(normal_a, dunia.xz*0.22)*2.0 - 1.0;
+-	vec2 pasirn = texture(normal_b, dunia.xz*0.22).ba*2.0 - 1.0;
+-	vec2 datar = mix(mix(a.rg*0.55, a.ba*0.75, tanah), pasirn*0.3, pasir);
+-	// batu dekat: koordinat sama dengan warnanya (u = tinggi, v = x+z), pudar di kejauhan supaya tidak bergaris
+ 	vec3 n = normalize(tegak);
+-	float dekat = 1.0 - smoothstep(30.0, 110.0, distance(dunia, CAMERA_POSITION_WORLD));
+-	vec2 halusb = (texture(normal_b, vec2(dunia.y*1.6, dunia.x + dunia.z)*0.06).rg*2.0 - 1.0)*dekat*0.6;
+-	// bongkah besar untuk tebing jauh: diproyeksikan dari sisi X dan Z supaya tidak melar
+-	vec2 sisi = pow(abs(n.xz), vec2(8.0));
+-	sisi /= max(sisi.x + sisi.y, 0.000001);
+-	vec2 bx = texture(normal_b, vec2(dunia.z, dunia.y)*0.008, 1.5).rg*2.0 - 1.0;  // x = arah mendatar, y = tegak
+-	vec2 bz = texture(normal_b, vec2(dunia.x, dunia.y)*0.008, 1.5).rg*2.0 - 1.0;
+-	vec3 tebingn = vec3(halusb.y*0.7, halusb.x, halusb.y*0.7)
+-		+ (vec3(0.0, bx.y, bx.x)*sisi.x + vec3(bz.x, bz.y, 0.0)*sisi.y)*0.7;
++	float jarak = distance(dunia, CAMERA_POSITION_WORLD);
++	float rata = 1.0 - smoothstep(80.0, 160.0, jarak);
++	vec2 datar = vec2(0.0);
++	if (rata > 0.0) {
++		vec4 a = textureGrad(normal_a, dunia.xz*0.22, px.xz*0.22, py.xz*0.22)*2.0 - 1.0;
++		vec2 pasirn = vec2(0.0);
++		if (pasir > 0.001) pasirn = textureGrad(normal_b, dunia.xz*0.22, px.xz*0.22, py.xz*0.22).ba*2.0 - 1.0;
++		datar = mix(mix(a.rg*0.55, a.ba*0.75, tanah), pasirn*0.3, pasir)*rata;
++	}
++	vec3 tebingn = vec3(0.0);
++	if (batu > 0.001) {
++		float dekat = 1.0 - smoothstep(30.0, 110.0, jarak);
++		vec2 halusb = vec2(0.0);
++		if (dekat > 0.0) halusb = (textureGrad(normal_b, uvt, tx, ty).rg*2.0 - 1.0)*dekat*0.6;
++		vec2 sisi = pow(abs(n.xz), vec2(8.0));
++		sisi /= max(sisi.x + sisi.y, 0.000001);
++		// 0.0226 = 0.008 x 2^1.5 (pengganti bias mipmap 1.5)
++		vec2 bx = textureGrad(normal_b, vec2(dunia.z, dunia.y)*0.008, px.zy*0.0226, py.zy*0.0226).rg*2.0 - 1.0;
++		vec2 bz = textureGrad(normal_b, vec2(dunia.x, dunia.y)*0.008, px.xy*0.0226, py.xy*0.0226).rg*2.0 - 1.0;
++		tebingn = vec3(halusb.y*0.7, halusb.x, halusb.y*0.7)
++			+ (vec3(0.0, bx.y, bx.x)*sisi.x + vec3(bz.x, bz.y, 0.0)*sisi.y)*0.7;
++	}
+ 	vec3 lereng = mix(vec3(datar.x, 0.0, datar.y), tebingn, batu*(1.0 - pasir));
+ 	lereng -= n*dot(lereng, n);
+ 	n = normalize(n - lereng*kuat_normal*mix(1.0, 0.5, basah));
+diff -ru a/scripts/perf/mesh_merge.gd b/scripts/perf/mesh_merge.gd
+--- a/scripts/perf/mesh_merge.gd	2026-12-27 10:06:34.978416316 +0000
++++ b/scripts/perf/mesh_merge.gd	2026-12-27 10:06:34.980307606 +0000
+@@ -4,6 +4,7 @@
+ 
+ const MOVING := ["fw","bw","front","rider","needle","tangan","spion_l","spion_r","tangan_l","tangan_r"]
+ static var cache := {}
++static var bahan := {}
+ 
+ static func optimize(root: Node3D, key: String) -> void:
+ 	var groups: Array[Node] = [root]
+@@ -72,9 +73,12 @@
+ 		a[Mesh.ARRAY_INDEX] = b["i"]
+ 		if b["tex"]: a[Mesh.ARRAY_TEX_UV] = b["u"]
+ 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,a)
+-		var m := StandardMaterial3D.new()
+-		m.vertex_color_use_as_albedo = true; m.vertex_color_is_srgb = true
+-		m.metallic = b["metal"]; m.roughness = b["rough"]; m.albedo_texture = b["tex"]
+-		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+-		mesh.surface_set_material(mesh.get_surface_count()-1,m)
++		var k := [b["metal"],b["rough"],b["tex"]]
++		if not bahan.has(k):
++			var m := StandardMaterial3D.new()
++			m.vertex_color_use_as_albedo = true; m.vertex_color_is_srgb = true
++			m.metallic = b["metal"]; m.roughness = b["rough"]; m.albedo_texture = b["tex"]
++			m.cull_mode = BaseMaterial3D.CULL_DISABLED
++			bahan[k] = m
++		mesh.surface_set_material(mesh.get_surface_count()-1,bahan[k])
+ 	return mesh
+diff -ru a/scripts/scenery.gd b/scripts/scenery.gd
+--- a/scripts/scenery.gd	2026-12-27 10:06:34.978317360 +0000
++++ b/scripts/scenery.gd	2026-12-27 10:06:34.980213454 +0000
+@@ -786,7 +786,7 @@
+ 	# mengubah langit memicu hitung ulang pantulan: jangan tiap frame
+ 	sky_t += dt
+ 	var blending := not is_equal_approx(cover,[0.0,0.6,1.0,0.55][weather]) or not is_equal_approx(fog_mix,float(weather == 3)) or not is_equal_approx(rain_mix,float(weather == 2))
+-	var every := 0.1 if lag > 0.5 else 0.25 if blending else 1.0
++	var every := 0.1 if lag > 0.5 else 0.25 if blending else 2.0
+ 	if sky_t < every and not sky_now.is_empty():
+ 		fog_ctl.tint(sky_now[1])
+ 		return
+diff -ru a/scripts/settings.gd b/scripts/settings.gd
+--- a/scripts/settings.gd	2026-12-27 10:06:34.978303054 +0000
++++ b/scripts/settings.gd	2026-12-27 10:06:34.980200139 +0000
+@@ -86,10 +86,11 @@
+ 	# tiap cascade menggambar ulang semua pelempar bayangan: HP lemah cukup 1
+ 	sun.directional_shadow_mode = [DirectionalLight3D.SHADOW_ORTHOGONAL,DirectionalLight3D.SHADOW_ORTHOGONAL,
+ 		DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS,DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS][v]
+-	RenderingServer.directional_shadow_atlas_set_size(1024 if v == 0 else 2048,true)
++	RenderingServer.directional_shadow_atlas_set_size(1024 if v <= 1 else 2048,true)
+ 	sun.shadow_enabled = q[1] > 0; sun.directional_shadow_max_distance = maxf(q[1],1.0)
+ 	cam.far = q[2]; grass_r = q[3]; grass_n = q[4]; terrain_lod = q[7]; fog_extra = q[11]; sky_t = 1.0
+ 	grass_mat.set_shader_parameter("fade",16.0*grass_r)
++	if udara: udara.set_shader_parameter("jumlah",4 if v <= 1 else 8)
+ 	grass_reset()  # paksa update_grass membangun ulang petak sekitarnya
+ 	var t := get_tree()
+ 	# LOD pohon dihitung per pohon di shader; petak hanya dibuang kalau seluruh isinya pasti tidak dipakai
+diff -ru a/scripts/world.gd b/scripts/world.gd
+--- a/scripts/world.gd	2026-12-27 10:06:34.977653694 +0000
++++ b/scripts/world.gd	2026-12-27 10:06:34.979592084 +0000
+@@ -448,9 +448,9 @@
+ uniform float disc = 1.0; uniform float rain = 0.0;
+ uniform vec3 sun_dir = vec3(0.0,1.0,0.0); uniform vec3 sun_color : source_color = vec3(0.0);
+ uniform sampler2D depth_map : filter_linear, repeat_disable; uniform float has_depth = 0.0; uniform float murk = 0.0;
++uniform sampler2D acak : filter_linear, repeat_enable;
+ varying vec3 w;
+-float h21(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
+-float vn(vec2 p){ vec2 i = floor(p); vec2 f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y); }
++vec2 vn(vec2 p){ vec2 i = floor(p); vec2 f = fract(p); f = f*f*(3.0-2.0*f); return textureLod(acak,(i+f+0.5)/256.0,0.0).rg; }
+ void vertex(){ w = (MODEL_MATRIX*vec4(VERTEX,1.0)).xyz; VERTEX.y += sin(w.x*0.35+TIME*1.1)*0.035+sin(w.z*0.55-TIME*0.8)*0.025; }
+ void fragment(){
+ 	if (disc > 0.5 && distance(UV,vec2(0.5)) > 0.5) discard;
+@@ -470,10 +470,12 @@
+ 		ALBEDO += vec3(0.18)*rain*(1.0-smoothstep(0.0,0.06,abs(length(local)-phase*0.5)))*(1.0-phase);
+ 	}
+ 	// riak dari noise: tidak berulang, dengan petak air tenang dan petak berangin
+-	float angin = mix(0.35,1.25,smoothstep(0.35,0.65,vn(w.xz*0.018+vec2(TIME*0.02,-TIME*0.013))));
++	float angin = mix(0.35,1.25,smoothstep(0.35,0.65,vn(w.xz*0.018+vec2(TIME*0.02,-TIME*0.013)).r));
+ 	vec2 a1 = w.xz*0.55+vec2(TIME*0.35,TIME*0.22); vec2 a2 = w.xz*1.9-vec2(TIME*0.5,-TIME*0.4);
+ 	float dekat = 1.0-smoothstep(25.0,90.0,distance(w,CAMERA_POSITION_WORLD));
+-	vec2 n = ((vec2(vn(a1),vn(a1+vec2(37.0,11.0)))-0.5)*0.11+(vec2(vn(a2),vn(a2+vec2(5.0,53.0)))-0.5)*0.05*dekat)*angin;
++	vec2 n = (vn(a1)-0.5)*0.11;
++	if (dekat > 0.0) n += (vn(a2)-0.5)*0.05*dekat;
++	n *= angin;
+ 	NORMAL = normalize(NORMAL+(VIEW_MATRIX*vec4(n.x,0.0,n.y,0.0)).xyz);
+ 	if (disc > 0.5) {
+ 		// pantulan Gunung Seminung: profil gunung dihitung langsung, tanpa render kedua
+@@ -493,12 +495,17 @@
+ 		ALBEDO = mix(ALBEDO,vec3(0.7,0.74,0.72),(1.0-smoothstep(lap*0.4,lap,depth))*has_depth*0.6);
+ 	}
+ 	vec3 wn = normalize(vec3(n.x*2.0,1.0,n.y*2.0));
+-	float glint = pow(max(dot(reflect(-normalize(CAMERA_POSITION_WORLD-w),wn),normalize(sun_dir)),0.0),320.0);
+-	float path = pow(max(dot(reflect(-normalize(CAMERA_POSITION_WORLD-w),wn),normalize(sun_dir)),0.0),40.0);  // jalur cahaya matahari
++	float kena = max(dot(reflect(-normalize(CAMERA_POSITION_WORLD-w),wn),normalize(sun_dir)),0.0);
++	float glint = pow(kena,320.0);
++	float path = pow(kena,40.0);  // jalur cahaya matahari
+ 	EMISSION = sun_color*(glint*1.8+path*0.07)*(1.0-rain)*(1.0-murk);
+ 	ROUGHNESS = 0.3; SPECULAR = 0.12; ALBEDO *= 0.7;
+ }"""
+ 	water_mat.shader = sh
++	var rng := RandomNumberGenerator.new(); rng.seed = 7
++	var bytes := PackedByteArray(); bytes.resize(256*256*2)
++	for i in bytes.size(): bytes[i] = rng.randi() & 255
++	water_mat.set_shader_parameter("acak",ImageTexture.create_from_image(Image.create_from_data(256,256,false,Image.FORMAT_RG8,bytes)))
+ 	water_mat.set_shader_parameter("disc",1.0)
+ 	for k in [["deep","0e3d5e"],["mid","1d718c"],["shallow","58b3a4"]]: water_mat.set_shader_parameter(k[0],Color(k[1]))
+ 	var plane := PlaneMesh.new(); plane.size = Vector2(300,490); plane.subdivide_width = 48; plane.subdivide_depth = 72
