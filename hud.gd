@@ -50,7 +50,7 @@ var btn_hand := false; var btn_foot := false
 func refresh_held() -> void:
 	held_cache.clear()
 	for k in touches.values(): held_cache[k] = true
-func held(k: String) -> bool: return held_cache.has(k)
+func held(k: String) -> bool: return touches.values().has(k)
 func joy_center() -> Vector2:
 	var k: float = game.btn_scale
 	return Vector2(size.x-90*k if game.left_handed else 90*k,size.y-90*k)
