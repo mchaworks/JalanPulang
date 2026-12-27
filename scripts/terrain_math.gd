@@ -417,7 +417,7 @@ func hgt_exact(x: float, z: float) -> float:
 
 # tinggi tempat benda berdiri
 func hgt(x: float, z: float) -> float:
-	return hgt_cell(x,z)
+	return hgt_exact(x,z)
 
 # titik terendah di bawah benda lebar, supaya sisi bawah lereng tidak menggantung
 func footing(x: float, z: float, r: float) -> float:

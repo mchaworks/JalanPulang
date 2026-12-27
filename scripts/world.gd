@@ -514,7 +514,7 @@ func build_vegetation() -> void:
 
 # Satu MultiMesh per petak 225 m: batch kecil (banyak node) membebani CPU tiap frame,
 # batch besar (sedikit node) membuat culling tidak berguna. 225 m pas untuk keduanya.
-const TREE_CELL := 225.0
+const TREE_CELL := 150.0
 
 func tree_cells(cells: Dictionary, mesh_for: Callable, group: String) -> void:
 	var packed := {}
