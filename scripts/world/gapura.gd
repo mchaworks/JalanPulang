@@ -72,7 +72,7 @@ static func build(w) -> void:
 			var at: Vector3 = w.ground_at(q.x,q.y)
 			top = maxf(top,at.y) if top != 0.0 else at.y
 			w.put(w.box,at,Vector3(0.8,0.6,0.8),"9b968a",yaw,Vector3(0,0.2,0))
-			w.put(w.box,at,Vector3(0.42,4.0,0.42),"6b4a30",yaw,Vector3(0,2.0,0))
+			w.put(w.box,at,Vector3(0.42,4.8,0.42),"6b4a30",yaw,Vector3(0,1.6,0))
 			w.put(w.glow,at,Vector3(0.3,0.3,0.3),"ffd6a0",yaw,Vector3(0,2.6,-0.36))
 			w.block(q.x,q.y,0.3,0.3,yaw)
 		var mid := Vector3(p.x,top+3.8,p.y)

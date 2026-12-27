@@ -46,6 +46,7 @@ static func isi(out: Array, xf: Transform3D, nama: String, n: int) -> void:
 			taruh(out,xf,Vector3(x,1.2,-1.2),Vector3(0.1,2.4,0.1),"e8e2d0")
 			taruh(out,xf,Vector3(x,2.5,-1.2),Vector3(2.2,0.6,2.2),WARNA[i],1)
 			taruh(out,xf,Vector3(x,0.35,-0.4),Vector3(0.8,0.15,1.7),WARNA[i+1])
+			for z: float in [-1.1,0.3]: taruh(out,xf,Vector3(x,0.15,z),Vector3(0.7,0.3,0.1),"6b4a30")
 	elif nama.contains("Ranau") or nama.contains("Resto") or nama.contains("Dermaga"):  # loket perahu dan pelampung
 		taruh(out,xf,Vector3(-1.8,0.7,-1.8),Vector3(2.2,1.4,1.4),"b9794a")
 		taruh(out,xf,Vector3(-1.8,2.4,-1.8),Vector3(2.8,0.9,2.0),"2e7bc4",1)
@@ -53,6 +54,7 @@ static func isi(out: Array, xf: Transform3D, nama: String, n: int) -> void:
 		for i in 5:
 			taruh(out,xf,Vector3(0.6+i*0.6,0.9,-2.0),Vector3(0.5,0.7,0.2),"e2564a" if i%2 else "f4f4ee",2)
 		taruh(out,xf,Vector3(1.8,0.5,-2.0),Vector3(3.2,0.08,0.1),"6b4a30")
+		for x: float in [0.3,3.3]: taruh(out,xf,Vector3(x,0.45,-2.0),Vector3(0.1,0.9,0.1),"6b4a30")
 	elif nama.contains("Teh"):  # keranjang petik teh berbaris
 		for i in 6:
 			var x := -2.5+i
@@ -103,7 +105,7 @@ static func build(game) -> void:
 				var q: Vector3 = turn*Vector3(x,0,z)
 				top = maxf(top,game.hgt(p.x+q.x,p.y+q.z))
 		var xf := Transform3D(turn,Vector3(p.x,top+0.15,p.y))
-		taruh(out,xf,Vector3(0,-0.55,0),Vector3(10,1.1,8),"b7ab93")
+		taruh(out,xf,Vector3(0,-1.25,0),Vector3(10,2.5,8),"b7ab93")
 		for x: float in [-4.9,4.9]: taruh(out,xf,Vector3(x,0.01,0),Vector3(0.2,0.04,7.8),"8a5a40")
 		var along := Vector2(d.y,-d.x)
 		game.decks.append([p-along*2.0,p+along*2.0,3.8,top+0.17])

@@ -28,7 +28,9 @@ func put(list: Array, at: Vector3, size: Vector3, col: String, yaw := 0.0, off :
 	var turn := Basis(Vector3.UP,yaw)
 	list.append([Transform3D(turn*tilt*Basis.from_scale(size),at+turn*off),Color(col)])
 
-func ground_at(x: float, z: float) -> Vector3: return Vector3(x,game.hgt(x,z),z)
+func ground_at(x: float, z: float) -> Vector3: return Vector3(x,minf(game.hgt(x,z),game.mesh_height(x,z)),z)
+
+func tanah(v: Vector3) -> Vector3: return ground_at(v.x,v.z)
 
 func folk(at: Vector3, yaw: float, pose: int, day := true) -> void: game.add_folk(at,yaw,pose,day)
 
@@ -281,7 +283,7 @@ func warung(at: Vector3, yaw: float, i: int) -> void:
 	put(box,at,Vector3(1.8,0.6,0.08),"23352c",yaw,Vector3(0,2.05,-1.36))  # papan menu
 	for k in 4: put(box,at,Vector3(1.3-(k%2)*0.4,0.04,0.02),"f4efe2",yaw,Vector3(-0.1,2.24-k*0.13,-1.31))
 	game.untai(kabel,glow,hadap*Vector3(-2.0,2.3,2.6),hadap*Vector3(2.0,2.3,2.6),10)
-	for x in [-2.5,2.5]: game.pot(box,hadap*Vector3(x,0,1.9),i+int(x))
+	for x in [-2.5,2.5]: game.pot(box,tanah(hadap*Vector3(x,0,1.9)),i+int(x))
 	for x in [-2.0,2.0]:
 		for z in [-1.4,1.4]: put(box,at,Vector3(0.14,2.6,0.14),"6b4a2f",yaw,Vector3(x,1.3,z))
 	put(prism,at,Vector3(5.0,1.0,4.0),col,yaw,Vector3(0,3.1,0))
@@ -296,8 +298,8 @@ func warung(at: Vector3, yaw: float, i: int) -> void:
 	game.add_clearing(Vector2(lot.x,lot.z),4.8)
 	folk(at+turn*Vector3(0.3,0.15,-0.7),yaw,0,false)
 	folk(at+turn*Vector3(-0.8,0.0,2.2),yaw+PI,1); folk(at+turn*Vector3(0.7,0.0,2.2),yaw+PI-0.2,1)
-	game.parked(at+turn*Vector3(3.4,0.0,1.0),yaw+0.3,i)
-	if i%2 == 0: game.parked(at+turn*Vector3(4.4,0.0,1.1),yaw+0.2,i+1)
+	game.parked(tanah(at+turn*Vector3(3.4,0.0,1.0)),yaw+0.3,i)
+	if i%2 == 0: game.parked(tanah(at+turn*Vector3(4.4,0.0,1.1)),yaw+0.2,i+1)
 	block(at.x,at.z,2.1,1.0,yaw)
 
 func gazebo(at: Vector3, i: int) -> void:
@@ -312,8 +314,8 @@ func gazebo(at: Vector3, i: int) -> void:
 		for k in 8: put(box,at,Vector3(0.07,0.85,0.06),"a9825a",0.0,Vector3(-1.4+k*0.4,0.77,z))
 	put(box,at,Vector3(0.3,0.4,0.3),"5b3b25",0.0,Vector3(0,4.3,0))
 	folk(at+Vector3(-0.6,0.36,0),PI/2,1); folk(at+Vector3(0.6,0.36,0),-PI/2,1)
-	put(box,at,Vector3(2.4,0.05,1.8),WARNA[i%5],0.4,Vector3(4.5,0.1,0))
-	folk(at+Vector3(4.2,0.0,-0.4),0.3,1); folk(at+Vector3(4.9,0.0,0.6),-2.6,1)
+	put(box,tanah(at+Vector3(4.5,0,0)),Vector3(2.4,0.3,1.8),WARNA[i%5],0.4,Vector3(0,-0.05,0))
+	folk(tanah(at+Vector3(4.2,0.0,-0.4)),0.3,1); folk(tanah(at+Vector3(4.9,0.0,0.6)),-2.6,1)
 
 # ---- Nagari Gadang: alun-alun, Jam Gadang, rumah gadang, pasar ----
 func nagari() -> void:
@@ -325,9 +327,9 @@ func nagari() -> void:
 		var at := ground_at(p.x,p.y)
 		rumah_gadang(at,yaw,i)
 		var side := Basis(Vector3.UP,yaw)
-		rangkiang(at+side*Vector3(11.5,0,3.0),yaw)
+		rangkiang(tanah(at+side*Vector3(11.5,0,3.0)),yaw)
 		folk(at+side*Vector3(-1.6,0,5.6),yaw,2); folk(at+side*Vector3(-0.6,0,5.8),yaw-1.4,0)
-		game.parked(at+side*Vector3(-7.0,0,4.0),yaw+0.5,i)
+		game.parked(tanah(at+side*Vector3(-7.0,0,4.0)),yaw+0.5,i)
 	# Jam Gadang
 	put(box,c,Vector3(9,0.8,9),"b9b4a6",0.0,Vector3(0,0.2,0))
 	put(box,c,Vector3(6.4,0.8,6.4),"d8d2c2",0.0,Vector3(0,0.9,0))
@@ -423,7 +425,7 @@ func ngarai() -> void:
 	for i in 24:
 		var x: float = -4.5+(i%8)*1.3
 		put(ball,at,Vector3(2.6,2.0,2.4)*(0.7+game.hash2(i,81)*0.6),"6f6a55" if i%3 else "4d6b32",i*0.9,Vector3(x,4.6+(i/8)*0.9 if absf(x) < 3.0 else 0.8+(i/8)*1.5,-3.0-(i/8)*0.5))
-	folk(at+Vector3(-1.0,0,2.2),PI,3); folk(at+Vector3(1.4,0,2.8),PI+0.4,0)
+	folk(tanah(at+Vector3(-1.0,0,2.2)),PI,3); folk(tanah(at+Vector3(1.4,0,2.8)),PI+0.4,0)
 	block(tx,tz-0.6,2.8,0.8)
 	sign_(tx+5.0,tz+2.0,"Lobang Jepang",2.6)
 	# petani bercaping dan kerbau di sawah
