@@ -37,7 +37,7 @@ static func build(w) -> void:
 		w.sign_(p.x-ke.x*2.0+ke.y*3.0,p.y-ke.y*2.0-ke.x*3.0,["Tepi Ranau","Pandang Seminung"][i%2],2.0)
 		for k in 14:  # semak, batu, dan ranting di sekeliling, bagian depan tetap terbuka
 			var a: float = yaw+PI*0.45+k*0.11*PI+game.hash2(k,i)*0.2
-			var q := p+Vector2(sin(a),cos(a))*(4.2+game.hash2(k,i+9)*2.0)
+			var q: Vector2 = p+Vector2(sin(a),cos(a))*(4.2+game.hash2(k,i+9)*2.0)
 			if game.road_dist(q.x,q.y) < 6.0: continue
 			var g: Vector3 = w.ground_at(q.x,q.y)
 			if k%3 == 0: w.put(w.ball,g,Vector3(1.1,0.7,0.9)*(0.6+game.hash2(k,3)),"7f7b70",a)
