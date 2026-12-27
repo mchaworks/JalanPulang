@@ -54,5 +54,7 @@ jobs:
           if grep -A3 "SCRIPT ERROR" log.txt; then exit 1; fi
           unzip -tq ${{ matrix.file }}  # APK ada dan tidak terpotong
           unzip -l ${{ matrix.file }} | grep libjp_native.so  # Rust benar-benar ikut
+          unzip -l ${{ matrix.file }} | grep data/erosi.bin
+          unzip -l ${{ matrix.file }} | grep data/splat.bin
       - uses: actions/upload-artifact@v4
         with: {name: "JalanPulang-${{ matrix.nama }}", path: "${{ matrix.file }}"}

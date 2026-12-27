@@ -27,7 +27,10 @@ func quad(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, d: Vector3, col: 
 func chunk_data(cx: int, cz: int) -> Dictionary:
 	var h := PackedFloat32Array(); h.resize(33*33)
 	var x0 := -1350.0+cx*225; var z0 := -1350.0+cz*225
-	if native != null and cz < 10: h = native.chunk_heights(x0,z0)
+	if native != null and cz < 10:
+		h = native.chunk_heights(x0,z0)
+		for i in 33:
+			for j in 33: h[i*33+j] += erosi_delta(x0+(i-1)*7.5,z0+(j-1)*7.5)
 	else:
 		for i in 33:
 			for j in 33: h[i*33+j] = hgt_raw(x0+(i-1)*7.5,z0+(j-1)*7.5)
@@ -187,17 +190,10 @@ func build_world() -> void:
 	get_viewport().use_occlusion_culling = OKLUSI
 	work_begin()
 	build_branches()
-	ground_mat = mat(Color.WHITE,true)
+	ground_mat = preload("res://scripts/env/tanah.gd").material()
+	if erosi.size() != EROSI_NX*EROSI_NZ*2: push_error("data/erosi.bin hilang atau rusak")
 	road_mat = mat(Color.WHITE,true)
-	grain(ground_mat,0.07,0.72)
 	grain(road_mat,0.35,0.8)
-	# lapisan noise kedua yang halus: tanah tidak rata warnanya saat dilihat dekat
-	var butir := FastNoiseLite.new(); butir.seed = 19; butir.noise_type = FastNoiseLite.TYPE_CELLULAR; butir.frequency = 0.06
-	var rona := Gradient.new(); rona.set_color(0,Color(0.74,0.72,0.66)); rona.set_color(1,Color.WHITE)
-	var halus := NoiseTexture2D.new(); halus.width = 256; halus.height = 256; halus.seamless = true; halus.noise = butir; halus.color_ramp = rona
-	ground_mat.detail_enabled = true; ground_mat.detail_blend_mode = BaseMaterial3D.BLEND_MODE_MUL
-	ground_mat.detail_uv_layer = BaseMaterial3D.DETAIL_UV_2; ground_mat.detail_albedo = halus
-	ground_mat.uv2_triplanar = true; ground_mat.uv2_world_triplanar = true; ground_mat.uv2_scale = Vector3.ONE*0.45
 	build_road()
 	preload("res://scripts/world/nostalgia.gd").build(self)
 	build_lake()

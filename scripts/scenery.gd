@@ -770,14 +770,14 @@ func apply_light(dt: float) -> void:
 	rain.emitting = rain_mix > 0.25
 	# tambalan basah hanya saat hujan, dan hanya di aspal dan tanah
 	if rain_mix > 0.05 and road_mat.roughness_texture == null:
-		basah(road_mat,0.22); basah(ground_mat,0.55)
+		basah(road_mat,0.22)
 	elif rain_mix <= 0.05 and road_mat.roughness_texture != null:
-		road_mat.roughness_texture = null; ground_mat.roughness_texture = null
+		road_mat.roughness_texture = null
 	road_mat.roughness = lerpf(0.95,0.22,rain_mix); road_mat.metallic = 0.3*rain_mix
 	if _bulat_mat: _bulat_mat.set_shader_parameter("hujan",rain_mix)
 	if _bulat_srgb: _bulat_srgb.set_shader_parameter("hujan",rain_mix)
 	road_mat.albedo_color = Color.WHITE.lerp(Color(0.65,0.65,0.7),rain_mix)
-	ground_mat.albedo_color = Color.WHITE.lerp(Color(0.72,0.74,0.76),rain_mix)
+	ground_mat.set_shader_parameter("basah",rain_mix)
 	fireflies.emitting = night > 0.6 and weather != 2
 	# mengubah langit memicu hitung ulang pantulan: jangan tiap frame
 	sky_t += dt

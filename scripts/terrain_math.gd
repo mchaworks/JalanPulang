@@ -427,9 +427,29 @@ func footing(x: float, z: float, r: float) -> float:
 
 const Sumbar := preload("res://scripts/world/sumbar.gd")
 
+# Erosi hidraulik dipanggang di luar game (tools/erosi.py): selisih tinggi dalam cm, grid 7,5 m
+# yang persis sama dengan titik mesh tanah.
+const EROSI_X0 := -1350.0
+const EROSI_NX := 361
+const EROSI_NZ := 481
+var erosi := FileAccess.get_file_as_bytes("res://data/erosi.bin")
+
+func erosi_titik(i: int, j: int) -> float:
+	return erosi.decode_s16((i*EROSI_NZ+j)*2)*0.01
+
+# Dalam 20 m dari jalan mana pun selisihnya nol persis: aspal dan bahunya tidak berubah sama sekali.
+func erosi_delta(x: float, z: float) -> float:
+	var gx := (x-EROSI_X0)/7.5; var gz := (z-EROSI_X0)/7.5
+	if gx < 0.0 or gz < 0.0 or gx >= EROSI_NX-1 or gz >= EROSI_NZ-1 or erosi.size() < EROSI_NX*EROSI_NZ*2: return 0.0
+	var i := int(gx); var j := int(gz); var u := gx-i; var v := gz-j
+	var d := lerpf(lerpf(erosi_titik(i,j),erosi_titik(i+1,j),u),lerpf(erosi_titik(i,j+1),erosi_titik(i+1,j+1),u),v)
+	if d == 0.0: return 0.0
+	return d*smoothstep(20.0,50.0,road_dist(x,z))
+
 func hgt_raw(x: float, z: float) -> float:
 	var h := hgt_core(x,z)
-	return Sumbar.height(self,x,z,h) if Sumbar.covers(x,z) else h
+	if Sumbar.covers(x,z): h = Sumbar.height(self,x,z,h)
+	return h+erosi_delta(x,z)
 
 func hgt_core(x: float, z: float) -> float:
 	if native != null: return native.hgt_raw(x,z)
