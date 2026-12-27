@@ -210,7 +210,7 @@ func boat(n: int, kind: int, f: float, phase: float, speed: float, i: int) -> vo
 			for z in [-2.0,1.4]: parts.append([bx(0.08,1.7,0.08),Vector3(x,1.15,z),"72503a"])
 	node(shape(parts),Vector3.ZERO,600.0,b)
 	for k in (4 if kind == 2 else 2):
-		var o: MultiMeshInstance3D = game.solo(game.person(1,Color(game.SKIN[(i+k)%4])),Color(game.SHIRT[(i*3+k*2+n)%8]),b)
+		var o: MultiMeshInstance3D = game.solo(game.person(1,(i+k)%4),Color(game.SHIRT[(i*3+k*2+n)%8]),b)
 		o.position = Vector3(0,-0.15,-1.3+k*0.75) if kind != 1 else Vector3(-0.35+k*0.7,0.0,-0.35)
 		o.visibility_range_end = 220.0
 	var wake: CPUParticles3D = null
@@ -480,7 +480,7 @@ func jalanan() -> void:
 		for k in line.size()-1: total += line[k].distance_to(line[k+1])
 		var n := Node3D.new(); add_child(n)
 		var b: MultiMeshInstance3D = game.solo(bike,Color(WARNA[i%5]),n)
-		var man: MultiMeshInstance3D = game.solo(game.person(1,Color(game.SKIN[i%4])),Color(game.SHIRT[(i*3)%8]),n)
+		var man: MultiMeshInstance3D = game.solo(game.person(1,i%4),Color(game.SHIRT[(i*3)%8]),n)
 		man.position = Vector3(0,0.12,-0.25); b.visibility_range_end = 260.0; man.visibility_range_end = 260.0
 		var hit := [Vector2(1e6,0),0.6]; game.round_blocks.append(hit)
 		riders.append([n,line,total,total*game.hash2(i,97),7.0+game.hash2(i,98)*5.0,hit])

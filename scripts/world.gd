@@ -31,7 +31,24 @@ func chunk_data(cx: int, cz: int) -> Dictionary:
 	else:
 		for i in 33:
 			for j in 33: h[i*33+j] = hgt_raw(x0+(i-1)*7.5,z0+(j-1)*7.5)
-	return {"near":chunk_arrays(h,x0,z0,1,6.0),"far":chunk_arrays(h,x0,z0,2,10.0)}
+	return {"near":chunk_arrays(h,x0,z0,1,6.0),"far":chunk_arrays(h,x0,z0,2,10.0),"occ":penghalang(h,x0,z0)}
+
+# Penghalang untuk occlusion culling: medan kasar (22,5 m) yang selalu di BAWAH tanah asli
+# (tinggi terendah di sekitarnya dikurangi 0,6 m), supaya tidak ada yang hilang padahal terlihat.
+const OKLUSI := true  # false = matikan, untuk membandingkan
+func penghalang(h: PackedFloat32Array, x0: float, z0: float) -> Array:
+	var v := PackedVector3Array(); var idx := PackedInt32Array()
+	for i in 11:
+		for j in 11:
+			var low := INF
+			for a in range(maxi(0,i*3-2),mini(33,i*3+5)):
+				for b in range(maxi(0,j*3-2),mini(33,j*3+5)): low = minf(low,h[a*33+b])
+			v.append(Vector3(x0+i*22.5,low-0.6,z0+j*22.5))
+	for i in 10:
+		for j in 10:
+			var a := i*11+j; var b := a+11
+			idx.append_array(PackedInt32Array([a,b,a+1,b,b+1,a+1]))
+	return [v,idx]
 
 func chunk_arrays(h: PackedFloat32Array, x0: float, z0: float, s: int, drop: float) -> Array:
 	if native != null and z0 < 900.0:
@@ -54,7 +71,7 @@ func chunk_arrays(h: PackedFloat32Array, x0: float, z0: float, s: int, drop: flo
 			elif y < 65 and not forest(x,z) and noise(x/120+9,z/120+4) > 0.55: c = c.lerp(Color("7f9a3c"),0.7)
 			if y < 2 and lake_d(Vector2(x,z)) < 80: c = Color("5f7a36") if y > -0.5 else Color("6e5638") if y > -1.2 else Color("b4a16b").lerp(Color("5f7a36"),smoothstep(0.55,0.35,noise(x/18,z/18))) if y > -1.8 else Color("7d6c48") if y > -2.4 else Color("514438")  # rumput, pasir, dasar
 			if at_sea(x,z,20.0): c = Color("e8d5a4")  # pantai
-			if s == 1 and road_dist(x,z) < 12: y -= 0.4  # tanah tidak menembus aspal
+			if s == 1 and road_dist(x,z) < 12: y -= 0.12  # tanah tidak menembus aspal (0.4 membuat benda terlihat melayang)
 			# versi jauh diturunkan dekat jalan supaya tidak menembus aspal
 			if s > 1 and road_dist(x,z) < 22: y -= 1.0
 			if z > 1150.0 and absf(x) <= 450.0: c = Sumbar.color(self,x,z,y,1.0-normal.y)
@@ -77,6 +94,9 @@ func chunk_arrays(h: PackedFloat32Array, x0: float, z0: float, s: int, drop: flo
 	return out
 
 func commit_chunk(d: Dictionary) -> void:
+	if OKLUSI:
+		var oc := ArrayOccluder3D.new(); oc.set_arrays(d["occ"][0],d["occ"][1])
+		var oi := OccluderInstance3D.new(); oi.occluder = oc; add_child(oi)
 	for key in ["near","far"]:
 		var m := ArrayMesh.new(); m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,d[key])
 		var o := inst(m,ground_mat)
@@ -164,13 +184,13 @@ func tree_palm() -> ArrayMesh:
 var kinds: Array = []
 
 func build_world() -> void:
+	get_viewport().use_occlusion_culling = OKLUSI
 	work_begin()
 	build_branches()
 	ground_mat = mat(Color.WHITE,true)
 	road_mat = mat(Color.WHITE,true)
 	grain(ground_mat,0.07,0.72)
 	grain(road_mat,0.35,0.8)
-	basah(road_mat,0.22); basah(ground_mat,0.55)
 	# lapisan noise kedua yang halus: tanah tidak rata warnanya saat dilihat dekat
 	var butir := FastNoiseLite.new(); butir.seed = 19; butir.noise_type = FastNoiseLite.TYPE_CELLULAR; butir.frequency = 0.06
 	var rona := Gradient.new(); rona.set_color(0,Color(0.74,0.72,0.66)); rona.set_color(1,Color.WHITE)

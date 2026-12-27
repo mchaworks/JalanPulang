@@ -21,9 +21,10 @@ func _ready() -> void:
 	body = load("res://motor.glb").instantiate(); bike.add_child(body); add_child(bike)
 	Merge.optimize(body,"motor")
 	for n in ["fw","bw","front","rider","tangan"]: parts[n] = body.find_child(n,true,false)
-	ped = load("res://orang.glb").instantiate(); add_child(ped)
-	Merge.optimize(ped,"orang")
+	var orang := preload("res://scripts/karakter.gd").new(); orang.tampilan = preload("res://scripts/karakter.gd").PEMAIN; orang.otomatis = true; ped = orang; add_child(ped)
+	parts["pengendara"] = preload("res://scripts/karakter.gd").pasang_pengendara(parts["rider"]); parts["pengendara"].game = self
 	cam.fov = 72; cam.near = 0.12; cam.far = 2500; add_child(cam); cam.current = true
+	anim_naik = preload("res://scripts/naik_motor.gd").new(); anim_naik.game = self; body.add_child(anim_naik)
 	await get_tree().process_frame
 	build_world(); set_weather()
 	preload("res://scripts/env/ao.gd").pasang(cam)
@@ -33,16 +34,20 @@ func _ready() -> void:
 	rb_rebuild()  # tabrakan benda bundar siap sebelum pemain bisa berjalan
 	drape_commit()
 	var life := preload("res://scripts/world/ranau_life.gd").new(); life.game = self; add_child(life)
+	var bensin := preload("res://scripts/bensin.gd").new()
+	bensin.game = self
 	hud = load("res://hud.gd").new(); hud.game = self
 	var layer := CanvasLayer.new(); add_child(layer); layer.add_child(hud)
 	var gen := AudioStreamGenerator.new(); gen.mix_rate = RATE; gen.buffer_length = 0.1
 	var au := AudioStreamPlayer.new(); au.stream = gen; add_child(au); au.play(); engine = au.get_stream_playback()
 	social_start()
+	add_child(bensin)
 	var amb := preload("res://scripts/ambience.gd").new(); amb.game = self; add_child(amb)
 	settings_start()
 	while grass.size() < 9:  # rumput sekitar titik awal
 		update_grass(ppos)
 		await get_tree().process_frame
+	preload("res://scripts/perf/jarak.gd").pasang(self)  # setelah seluruh dunia jadi
 	await warm_up()
 	boot_heavy = false  # mulai sekarang cukup satu frame per langkah
 	loaded = true
@@ -57,11 +62,13 @@ func warm_up() -> void:
 	for i in 4: await get_tree().process_frame
 	snap_light()
 
+var anim_naik
 var tilt := Vector2.ZERO  # motor ikut miring di tanjakan dan turunan
 
 func _process(delta: float) -> void:
 	var dt := minf(delta,0.05)
 	drive(dt)
+	langkah_naik(dt)
 	if foot: walk(dt)
 	bike.position = pos; bike.rotation.y = yaw
 	tilt = tilt.lerp(slope_pose(pos,yaw),minf(1.0,dt*12.0))
@@ -74,6 +81,7 @@ func _process(delta: float) -> void:
 	rider.visible = not foot and (cam_mode != 1 or in_menu)
 	parts["tangan"].visible = not foot and cam_mode == 1 and not in_menu and not photo
 	ped.visible = foot and (cam_mode == 0 or in_menu); ped.position = ppos; ped.rotation.y = pyaw
+	anim_naik.terapkan()
 	var at := ppos if foot else pos
 	update_camera(dt,at)
 	terrain_step()

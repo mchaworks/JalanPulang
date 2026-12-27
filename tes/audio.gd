@@ -47,7 +47,7 @@ func run() -> void:
 	check(amb.tracks["kodok"].playing and not amb.tracks["pagi"].playing,"malam: kodok, ayam diam")
 	here = Vector3(0,500,0); step(10)
 	check(playing().is_empty(),"jauh dari semua: tidak ada pemutar 3D aktif")
-	g.foot = false; g.rpm = 1300.0; step(60)
+	g.foot = false; g.mesin = true; g.rpm = 1300.0; step(60)
 	check(amb.motors.all(func(m): return m[0].playing),"tiga lapis mesin terus berputar")
 	g.foot = true; step(120)
 	check(amb.motors.all(func(m): return not m[0].playing),"turun dari motor: mesin mati")

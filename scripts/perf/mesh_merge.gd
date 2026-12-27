@@ -2,7 +2,7 @@ extends RefCounted
 # Menggabungkan ratusan mesh kecil jadi beberapa surface (= jauh lebih sedikit draw call).
 # Warna material dipindah ke vertex color; node yang bergerak tetap terpisah.
 
-const MOVING := ["fw","bw","front","rider","needle","tangan"]
+const MOVING := ["fw","bw","front","rider","needle","tangan","spion_l","spion_r","tangan_l","tangan_r"]
 static var cache := {}
 
 static func optimize(root: Node3D, key: String) -> void:

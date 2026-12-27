@@ -9,6 +9,7 @@ func scenery_start() -> void:
 	build_area()
 	build_shore_trees()
 	build_seminung()
+	_puncak = Vector3.INF  # paksa kirim warna kabut ke gunung yang baru dibuat
 	scenery(0)
 
 # nilai terakhir yang dikirim ke shader: menulis ulang uniform yang sama tidak mengubah
@@ -74,6 +75,19 @@ func build_area() -> void:
 		for z in [-2.0,2.0]: put.call(-30,62,Vector3(x,1.35,z),Vector3(0.22,2.7,0.22),"72503a")
 	put.call(-30,62,Vector3(0,0.1,0),Vector3(4.6,0.2,4.6),"83603f")
 	part(roof,Vector3(-30,PAD_Y+3.3,62),0.0,Vector3.ZERO,Vector3(5.6,1.3,5.6),"985642")
+	for x: float in [-2.0,2.0]:
+		for z: float in [-2.0,2.0]: put.call(-30+x,62+z,Vector3(0,0.3,0),Vector3(0.36,0.2,0.36),"8f8a80")  # umpak
+	for h: float in [0.6,0.95]:  # pagar tiga sisi, sisi setapak terbuka
+		put.call(-32,62,Vector3(0,h,0),Vector3(0.07,0.07,4.0),"72503a")
+		for z: float in [60.0,64.0]: put.call(-30,z,Vector3(0,h,0),Vector3(4.0,0.07,0.07),"72503a")
+	for k in range(1,8):
+		put.call(-32,60+k*0.5,Vector3(0,0.58,0),Vector3(0.05,0.75,0.05),"83603f")
+		for z: float in [60.0,64.0]: put.call(-32+k*0.5,z,Vector3(0,0.58,0),Vector3(0.05,0.75,0.05),"83603f")
+	for s: float in [-2.82,2.82]:  # lisplang atap
+		part(b,Vector3(-30,PAD_Y+2.65,62),0.0,Vector3(s,0,0),Vector3(0.08,0.18,5.7),"e8e2d0",false)
+		part(b,Vector3(-30,PAD_Y+2.65,62),0.0,Vector3(0,0,s),Vector3(5.7,0.18,0.08),"e8e2d0",false)
+	put.call(-30,62,Vector3(0,0.82,0),Vector3(1.2,0.08,1.2),"a9825a")  # meja
+	put.call(-30,62,Vector3(0,0.5,0),Vector3(0.14,0.6,0.14),"4a3320")
 	# bangku menghadap danau
 	var duduk := []
 	for z: float in [96.0,101.0,116.0]:
@@ -102,9 +116,9 @@ func build_shore_trees() -> void:
 		var t := wrapf(i*TAU/260.0,-PI,PI)
 		if absf(t) < 0.22 or noise(i/9.0,3.0) < 0.5: continue
 		var p := lake_point(t,69.0+hash2(i,61)*6.0)
-		if branch_dist(p) < 9.0: continue
+		if branch_dist(p) < 9.0 or RANAU_BERSIH.any(func(r): return r.grow(2.5).has_point(p)): continue
 		list.append(p)
-	list.append_array([Vector2(-24,54),Vector2(-36,75),Vector2(-24,121),Vector2(-5,124)])
+	list.append_array([Vector2(-24,54),Vector2(-31,71),Vector2(-30,122),Vector2(-5,124)])
 	var all := list
 	for v in 3:
 		var mesh: ArrayMesh = call("broad",v)
@@ -129,23 +143,23 @@ func massif(at: Vector2, radius: float, height: float, stretch: float, lean: Vec
 		var t := a+(noise(u*3.0+seed_,seed_)-0.5)*0.9
 		var ridge := 1.0-absf(noise(cos(t)*3.2+seed_,sin(t)*3.2)*2.0-1.0)
 		var rib := noise(cos(t)*9.0,sin(t)*9.0+seed_)-0.5
-		var carve := (pow(ridge,2.0)*0.55+rib*0.22)*sin(minf(1.0,u*1.08)*PI)
+		var carve := (pow(ridge,2.0)*0.14+rib*0.05)*sin(minf(1.0,u*1.08)*PI)
 		# satu sisi landai, sisi lain curam
-		var side := 1.0+0.45*cos(a-seed_)+0.18*sin(2.0*a+seed_*2.0)
-		var r := radius*(pow(1.0-u,1.15)*0.86+0.14)*side*(0.82+carve)
-		var y := height*(0.55*u+0.45*u*u)+(noise(i*0.21+seed_,j*0.45)-0.5)*height*0.13*sin(u*PI)
-		if j == 22: y += (noise(ca*2.5+seed_,sa*2.5)-0.6)*height*0.13  # bibir kawah tidak rata
+		var side := 1.0+0.2*cos(a-seed_)+0.07*sin(2.0*a+seed_*2.0)
+		var r := radius*cos(u*PI*0.5)*side*(0.94+carve)  # kubah membulat
+		var y := height*(0.35*u+0.65*sin(u*PI*0.5))+(noise((i%96)*0.21+seed_,j*0.45)-0.5)*height*0.03*sin(u*PI)
 		return Vector3(at.x+ca*r+lean.x*u*u,y-12.0,at.y+sa*r*stretch+lean.y*u*u)
-	var tri := func(v: Array):
-		var n: Vector3 = (v[2]-v[0]).cross(v[1]-v[0]).normalized()
-		if n.y < 0: n = -n
-		for q in v:
-			st.set_normal(n); st.add_vertex(q)
+	# normal halus per titik, supaya lerengnya tidak bersegi-segi
+	var put := func(i: int, j: int):
+		var n := Vector3.UP
+		if j < 22:
+			n = (point.call(i,j+1)-point.call(i,maxi(j-1,0))).cross(point.call(i+1,j)-point.call(i+95,j)).normalized()
+			if n.y < 0: n = -n
+		st.set_normal(n); st.add_vertex(point.call(i,j))
 	for i in 96:
 		for j in 22:
-			tri.call([point.call(i,j),point.call(i+1,j),point.call(i,j+1)])
-			tri.call([point.call(i+1,j),point.call(i+1,j+1),point.call(i,j+1)])
-		tri.call([point.call(i,22),point.call(i+1,22),Vector3(at.x+lean.x,height*0.93-12.0,at.y+lean.y)])  # kawah dangkal
+			for q: Vector2i in [Vector2i(i,j),Vector2i(i+1,j),Vector2i(i,j+1),Vector2i(i+1,j),Vector2i(i+1,j+1),Vector2i(i,j+1)]:
+				put.call(q.x,q.y)
 	var sh := Shader.new()
 	sh.code = """shader_type spatial;
 render_mode unshaded, cull_disabled, fog_disabled;
@@ -159,18 +173,18 @@ void fragment(){
 	vec2 q = vec2(w.x+w.z, w.y*1.6);
 	float broad = vn(q/70.0)*0.65+vn(q/27.0)*0.35;  // petak hutan lebat, semak, dan ladang
 	float crown = vn(q/8.0);  // tajuk pohon
-	vec3 c = mix(vec3(0.025,0.075,0.04),vec3(0.07,0.14,0.055),smoothstep(0.35,0.65,broad));
-	c = mix(c,vec3(0.17,0.19,0.075),smoothstep(0.62,0.72,broad)*(1.0-smoothstep(0.12,0.32,w.y/top)));  // kebun di kaki gunung
-	c *= 0.72+0.56*crown;
+	vec3 c = mix(vec3(0.16,0.27,0.13),vec3(0.21,0.33,0.15),smoothstep(0.35,0.65,broad));
+	c = mix(c,vec3(0.28,0.35,0.15),smoothstep(0.62,0.72,broad)*(1.0-smoothstep(0.12,0.32,w.y/top)));  // kebun di kaki gunung
+	c *= 0.93+0.14*crown;
 	float steep = 1.0-clamp(abs(n.y),0.0,1.0);
 	float rock = smoothstep(0.68,0.9,w.y/top+(broad-0.5)*0.35+steep*0.12);
-	c = mix(c,vec3(0.13,0.115,0.10)*(0.8+0.4*crown),rock);
+	c = mix(c,vec3(0.27,0.30,0.20),rock*0.35);
 	c *= (0.45+0.9*clamp(dot(n,normalize(sun_dir)),0.0,1.0))*light;
-	ALBEDO = mix(mix(c,haze,clamp(haze_mix+0.35*(1.0-smoothstep(0.0,top*0.45,w.y)),0.0,0.9)),haze,thick);
+	ALBEDO = mix(mix(c,haze,clamp(haze_mix+0.18+0.3*(1.0-smoothstep(0.0,top*0.45,w.y)),0.0,0.9)),haze,thick);
 }"""
 	var m := ShaderMaterial.new(); m.shader = sh
 	m.set_shader_parameter("haze_mix",haze_mix); m.set_shader_parameter("top",height)
-	peaks.append(m); inst(st.commit(),m).extra_cull_margin = 2000.0
+	peaks.append(m); var puncak := inst(st.commit(),m); puncak.extra_cull_margin = 2000.0; puncak.ignore_occlusion_culling = true
 
 func build_seminung() -> void:
 	massif(Vector2(-1520,200),660.0,560.0,1.25,Vector2(30,-70),2.0,0.28)  # Seminung

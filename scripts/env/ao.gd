@@ -35,6 +35,6 @@ void fragment(){
 	var quad := QuadMesh.new(); quad.size = Vector2(2,2); quad.material = m
 	var o := MeshInstance3D.new(); o.mesh = quad
 	o.layers = 2  # kamera spion tidak menggambar lapisan ini
-	o.extra_cull_margin = 16384.0; o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	o.extra_cull_margin = 16384.0; o.ignore_occlusion_culling = true; o.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	o.position = Vector3(0,0,-1); cam.add_child(o)
 	return o

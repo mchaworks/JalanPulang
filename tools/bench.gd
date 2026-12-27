@@ -25,7 +25,7 @@ func run() -> void:
 			for cam_mode in 2:
 				g.apply_quality(level); Engine.max_fps = 0; g.day_t = g.DAY_STEP+1.0
 				var p: Vector2 = s[1]
-				g.foot = false; g.fallen = false; g.vel = Vector2.ZERO; g.vy = 0.0; g.yaw = s[2]; g.cam_yaw = s[2]
+				g.foot = false; g.mesin = true; g.fallen = false; g.vel = Vector2.ZERO; g.vy = 0.0; g.yaw = s[2]; g.cam_yaw = s[2]
 				g.pos = Vector3(p.x,g.ground(p.x,p.y),p.y); g.ppos = g.pos; g.cam_mode = cam_mode; g.look = Vector2.ZERO
 				await frames(90)  # rumput dan lampu menyusul
 				var calls := 0.0; var tris := 0.0; var objs := 0.0

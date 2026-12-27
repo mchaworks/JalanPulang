@@ -11,17 +11,28 @@ static func aman(game, p: Vector2) -> bool:
 	if game.lake_d(p) <= 68.0 or game.paved(p) or game.ranau_paved(p): return false
 	return G.kosong(game,p,6.5)
 
+# seluruh tapak pelataran (10 x 8 m), bukan cuma titik tengahnya, bebas dari jalan setapak
+static func bersih(game, p: Vector2) -> bool:
+	for r: Rect2 in game.RANAU_BERSIH:
+		if r.grow(6.5).has_point(p): return false
+	for x: float in [-6.0,-3.0,0.0,3.0,6.0]:
+		for z: float in [-6.0,-3.0,0.0,3.0,6.0]:
+			var q := p+Vector2(x,z)
+			if game.paved(q) or game.ranau_paved(q): return false
+	return true
+
 # lahan datar kosong paling dekat dengan pusat tempat
 static func cari(game, c: Vector2) -> Vector2:
-	for ring in 9:
-		for i in 24:
-			var p := c+Vector2.from_angle(i*TAU/24.0)*(6.0+ring*5.0)
-			if not aman(game,p): continue
-			var lo := INF; var hi := -INF
-			for d: Vector2 in [Vector2.ZERO,Vector2(5,5),Vector2(-5,5),Vector2(5,-5),Vector2(-5,-5)]:
-				var h: float = game.hgt(p.x+d.x,p.y+d.y)
-				lo = minf(lo,h); hi = maxf(hi,h)
-			if hi-lo < 0.7: return p
+	for ketat: bool in [true,false]:  # cadangan aturan lama, supaya tidak ada tempat yang hilang
+		for ring in (16 if ketat else 9):
+			for i in 24:
+				var p := c+Vector2.from_angle(i*TAU/24.0)*(6.0+ring*5.0)
+				if not aman(game,p) or (ketat and not bersih(game,p)): continue
+				var lo := INF; var hi := -INF
+				for d: Vector2 in [Vector2.ZERO,Vector2(5,5),Vector2(-5,5),Vector2(5,-5),Vector2(-5,-5)]:
+					var h: float = game.hgt(p.x+d.x,p.y+d.y)
+					lo = minf(lo,h); hi = maxf(hi,h)
+				if hi-lo < 0.7: return p
 	return Vector2.INF
 
 static func isi(out: Array, xf: Transform3D, nama: String, n: int) -> void:

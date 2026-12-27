@@ -71,6 +71,12 @@ func keramba(mid: Vector2) -> void:
 		for z in [-0.9,0.9]: add(list,Vector3(mid.x+4.6+x,-1.2,mid.y+z),Vector3(0.12,1.4,0.12),"72503a")
 	add(list,Vector3(mid.x+4.6,-1.86,mid.y),Vector3(2.4,0.14,2.2),"83603f")
 	add(list,Vector3(mid.x+4.6,-0.4,mid.y),Vector3(2.7,0.2,2.5),"8a3f2c")
+	for k in range(-6,7):  # jaring
+		add(list,Vector3(mid.x+k*0.5,-1.93,mid.y),Vector3(0.015,0.015,6.3),"3a4a3c")
+		add(list,Vector3(mid.x,-1.93,mid.y+k*0.5),Vector3(6.3,0.015,0.015),"3a4a3c")
+	for x: float in [-3.2,0.0,3.2]:
+		for z: float in [-3.2,3.2]: add(list,Vector3(mid.x+x,-1.6,mid.y+z),Vector3(0.1,0.65,0.1),"a88a50")
+	for k in 3: add(list,Vector3(mid.x+4.0+k*0.5,-1.6,mid.y-0.6),Vector3(0.42,0.35,0.55),"d8cfa8",k*0.4)
 	game.batch(game.bulat(),game.bulat_mat(true),list,"",0,500.0)
 	game.round_blocks.append([mid,4.6])
 
@@ -84,6 +90,18 @@ func boat_mesh(paint: String) -> ArrayMesh:
 	for x in [-0.66,0.66]:
 		parts.append(box.call(Vector3(0.12,0.22,4.2),Vector3(x,0.34,0),paint))
 		for z in [-1.5,0.9]: parts.append(box.call(Vector3(0.07,1.5,0.07),Vector3(x,1.0,z),"72503a"))
+	for z: float in [-1.2,-0.3,0.6]: parts.append(box.call(Vector3(1.15,0.07,0.24),Vector3(0,0.42,z),"a9825a"))
+	for x: float in [-0.68,0.68]:
+		parts.append(box.call(Vector3(0.06,0.05,2.6),Vector3(x,0.72,-0.3),"e8e2d0"))
+		for z: float in [-1.1,-0.3,0.5]: parts.append(box.call(Vector3(0.04,0.3,0.04),Vector3(x,0.57,z),"e8e2d0"))
+		for z: float in [-0.7,0.2]:  # pelampung
+			parts.append(box.call(Vector3(0.09,0.3,0.3),Vector3(x*1.08,0.45,z),"e8642a"))
+			parts.append(box.call(Vector3(0.1,0.12,0.12),Vector3(x*1.09,0.45,z),"f4efe2"))
+	parts.append(box.call(Vector3(0.04,0.7,0.04),Vector3(0,0.65,2.55),"72503a"))
+	parts.append(box.call(Vector3(0.02,0.14,0.34),Vector3(0,0.93,2.38),"c8382e"))
+	parts.append(box.call(Vector3(0.02,0.14,0.34),Vector3(0,0.79,2.38),"f4efe2"))
+	parts.append(box.call(Vector3(0.34,0.38,0.34),Vector3(0,0.35,-2.85),"2e2e30"))  # motor tempel
+	parts.append(box.call(Vector3(0.07,0.55,0.07),Vector3(0,0.0,-2.95),"a8adb2"))
 	var mesh: ArrayMesh = game.compose(parts)
 	return mesh
 
@@ -94,7 +112,7 @@ func tourist_boats() -> void:
 		var hull := MeshInstance3D.new(); hull.mesh = boat_mesh(["c8382e","2f8a8a"][i]); hull.cast_shadow = 0
 		hull.visibility_range_end = 600.0; boat.add_child(hull)
 		for k in 3:
-			var mesh: ArrayMesh = game.person(1,Color(game.SKIN[(i+k)%4]))
+			var mesh: ArrayMesh = game.person(1,(i+k)%4)
 			var o: MultiMeshInstance3D = game.solo(mesh,Color(game.SHIRT[(i*3+k*2)%8]),boat)
 			o.position = Vector3(0,0.05,-1.1+k*0.9); o.visibility_range_end = 220.0
 			people.append(o)
@@ -153,11 +171,15 @@ func picnic() -> void:
 		add(list,Vector3(p.x,y+0.04,p.y),Vector3(2.4,0.05,1.8),["c8382e","2f5c8a","5a8a5a"][n%3])
 		add(list,Vector3(p.x,y+0.13,p.y),Vector3(0.45,0.14,0.3),"d9a53f")  # bekal
 		for k in 3:
+			var q := Vector3(p.x+sin(k*2.1+n)*0.55,y,p.y+cos(k*2.1+n)*0.55)
+			add(list,q+Vector3.UP*0.075,Vector3(0.24,0.02,0.24),"f4f4ee")
+			add(list,q+Vector3(0.18,0.12,0),Vector3(0.08,0.12,0.08),"9fc4d8")
+		for k in 3:
 			var a: float = k*2.1+n
 			var at := Vector3(p.x+sin(a)*1.15,y,p.y+cos(a)*1.15)
 			add(list,at+Vector3.UP*0.5,Vector3(0.4,0.08,0.4),"8a6038",a)
 			add(list,at+Vector3.UP*0.24,Vector3(0.12,0.46,0.12),"4a3320",a)
-			var mesh: ArrayMesh = game.person(1,Color(game.SKIN[(n+k)%4]))
+			var mesh: ArrayMesh = game.person(1,(n+k)%4)
 			var holder := Node3D.new(); add_child(holder); holder.position = at; holder.rotation.y = a+PI
 			var o: MultiMeshInstance3D = game.solo(mesh,Color(game.SHIRT[(n*3+k)%8]),holder)
 			people.append(o)
@@ -179,6 +201,17 @@ func cart(p: Vector2) -> void:
 	for k in 6: add(list,at+Vector3(-0.835+k*0.334,2.04,0.62),Vector3(0.334,0.2,0.04),"f4efe2" if k%2 == 0 else "c8382e")
 	for k in 5: add(list,at+Vector3(-0.56+k*0.28,1.4,0.36),Vector3(0.16,0.16,0.04),"b4773c")  # bakso di etalase
 	add(list,at+Vector3(1.05,0.9,0),Vector3(0.55,0.06,0.08),"d8d8d4")  # gagang dorong
+	for k in 4: add(list,at+Vector3(-0.55+k*0.2,1.06,0.33),Vector3(0.15,0.07,0.15),"f4f4ee")  # mangkuk
+	for k in 3:
+		add(list,at+Vector3(0.35+k*0.13,1.12,0.33),Vector3(0.07,0.2,0.07),["c0281e","3a2016","e0a92e"][k])
+		add(list,at+Vector3(0.35+k*0.13,1.245,0.33),Vector3(0.035,0.05,0.035),"f4f4ee")
+	add(list,at+Vector3(-0.45,1.92,0),Vector3(0.42,0.2,0.42),"a8adb2")  # panci
+	add(list,at+Vector3(-0.45,2.04,0),Vector3(0.46,0.04,0.46),"d8d8d4")
+	for k in 4: add(list,at+Vector3(-1.15,0.16+(k/3)*0.27,-0.28+(k%3)*0.29),Vector3(0.27,0.3,0.27),"5a7a2c",k*0.7)  # kelapa
+	for x: float in [-0.6,0.5]:  # bangku plastik
+		add(list,at+Vector3(x,0.45,1.15),Vector3(0.36,0.06,0.36),"2f5c8a")
+		for i: float in [-0.13,0.13]:
+			for j: float in [-0.13,0.13]: add(list,at+Vector3(x+i,0.21,1.15+j),Vector3(0.05,0.43,0.05),"2f5c8a")
 	add(glow,at+Vector3(0,1.98,0.3),Vector3(0.22,0.14,0.14),"ffc066")
 	game.batch(game.bulat(),game.bulat_mat(true),list,"clutter")
 	game.batch(BoxMesh.new(),game.lamp_mat,glow,"clutter")

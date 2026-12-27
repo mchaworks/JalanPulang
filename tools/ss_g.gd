@@ -8,14 +8,14 @@ func go(where: String) -> void:
 	if where == "jalan": place(0.45)
 	elif where == "desa": place_outer(0.15-0.05)
 	else:
-		g.foot = false; g.fallen = false
+		g.foot = false; g.mesin = true; g.fallen = false
 		var p := Vector2(-24,90)  # ujung dermaga, menghadap barat ke Seminung
 		g.yaw = -PI/2.0; g.pos = Vector3(p.x,g.ground(p.x,p.y),p.y)
 		g.vel = Vector2.ZERO; g.vy = 0.0; g.cam_yaw = g.yaw; g.look = Vector2.ZERO
 
 func place_outer(a: float) -> void:
 	var p: Vector2 = Vector2(cos(a),sin(a))*g.r2(a); var q: Vector2 = Vector2(cos(a+0.01),sin(a+0.01))*g.r2(a+0.01)
-	g.foot = false; g.fallen = false; g.yaw = atan2(q.x-p.x,q.y-p.y)
+	g.foot = false; g.mesin = true; g.fallen = false; g.yaw = atan2(q.x-p.x,q.y-p.y)
 	g.pos = Vector3(p.x,g.ground(p.x,p.y),p.y); g.vel = Vector2.ZERO; g.vy = 0.0; g.cam_yaw = g.yaw; g.look = Vector2.ZERO
 
 func run() -> void:

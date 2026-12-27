@@ -14,7 +14,7 @@ func reset() -> void:
 	var a := 0.45
 	var p: Vector2 = Vector2(cos(a),sin(a))*g.rr(a)
 	var q: Vector2 = Vector2(cos(a+0.01),sin(a+0.01))*g.rr(a+0.01)
-	g.foot = false; g.fallen = false; g.yaw = atan2(q.x-p.x,q.y-p.y)
+	g.foot = false; g.mesin = true; g.fallen = false; g.yaw = atan2(q.x-p.x,q.y-p.y)
 	g.pos = Vector3(p.x,g.ground(p.x,p.y),p.y); g.vel = Vector2.ZERO; g.vy = 0.0
 	g.steer = 0.0; g.lean = 0.0; g.gear = 1; g.throttle = 0.0; g.brake_in = 0.0
 	g.hud.touches.clear(); g.hud.stick = Vector2.ZERO

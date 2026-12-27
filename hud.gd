@@ -4,6 +4,7 @@ var game; var stick := Vector2.ZERO; var look_id := -1
 var stick_id := -1; var touches := {}
 var press := {}  # animasi tekan tiap tombol, 0..1
 var redraw_t := 0.0; var idle := 0.0; var calm := 1.0; var shown_speed := 0.0
+var speedo: Control; var shown_num := 0; var shown_rpm := 0.0  # digambar tiap frame agar halus
 const ICONS := ["pause","cam","wx","room"]
 const Sumbar := preload("res://scripts/world/sumbar.gd")
 const MAP_R := 48.0
@@ -22,6 +23,8 @@ var held_cache := {}  # tombol yang sedang ditekan, disegarkan tiap frame
 
 func _ready() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT); mouse_filter = MOUSE_FILTER_IGNORE
+	speedo = Control.new(); speedo.mouse_filter = MOUSE_FILTER_IGNORE; add_child(speedo)
+	speedo.set_anchors_and_offsets_preset(PRESET_FULL_RECT); speedo.draw.connect(draw_speedo)
 
 func buttons() -> Dictionary:
 	var key := Vector3(size.x,size.y,game.btn_scale)
@@ -40,7 +43,7 @@ func buttons() -> Dictionary:
 		b["spawn"] = put.call(214,68,98,54); b["act"] = put.call(108,68,98,54)
 	else:
 		for i in PEDALS.size(): b[PEDALS[i]] = put.call(82+i*80,86,72,72)
-		b["act"] = put.call(100,142,90,42)
+		b["act"] = put.call(100,142,90,42); b["mesin"] = put.call(200,142,90,42); b["spion"] = put.call(300,142,90,42)
 	btn_cache = b
 	return b
 var btn_hand := false; var btn_foot := false
@@ -98,6 +101,10 @@ func tap(k: String) -> void:
 		"pause": game.toggle_pause()
 		"room": game.toggle_room()
 		"act": game.act()
+		"mesin": game.toggle_mesin()
+		"spion": game.toggle_spion(); game.save_settings()
+		"gas":
+			if not game.mesin: game.toast("Tekan Starter dulu")
 		"spawn": game.spawn()
 		"map":
 			open_map()
@@ -339,6 +346,11 @@ func _process(d: float) -> void:
 	for k in buttons():
 		press[k] = move_toward(press.get(k,0.0),1.0 if held(k) else 0.0,d*9.0)
 	shown_speed = lerpf(shown_speed,game.vel.length()*3.6,1.0-exp(-10.0*d))
+	if shown_speed < 0.5: shown_num = 0
+	elif absf(shown_speed-shown_num) > 0.6: shown_num = roundi(shown_speed)
+	shown_rpm = lerpf(shown_rpm,0.0 if game.foot else game.rpm,1.0-exp(-12.0*d))
+	speedo.visible = not game.foot and not big
+	if speedo.visible: speedo.queue_redraw()
 	idle += d
 	if big and follow and map_fingers.is_empty() and zoom > 1.0: pan = here_2d()
 	map_k = lerpf(map_k,lerpf(0.34,0.2,clampf(game.vel.length()/22.0,0.0,1.0)),1.0-exp(-2.0*d))  # makin kencang, makin luas
@@ -399,6 +411,13 @@ func glass(c: Vector2, rad: float, p: float, a: float) -> void:
 	draw_circle(c,rad,Color(Ui.GLASS,0.34*a).lerp(Color(Ui.BRICK,0.85),p))
 	draw_arc(c,rad,0,TAU,40,Color(Ui.GOLD,0.5*a+0.5*p),1.5,true)
 
+func label_tombol(k: String) -> String:
+	match k:
+		"act": return "Naik" if game.foot else "Turun"
+		"mesin": return "Matikan" if game.mesin else "Starter"
+		"spion": return "Spion ↓" if game.jalu_bawah else "Spion ↑"
+	return "Panggil"
+
 func _draw() -> void:
 	if big:
 		draw_big(); return
@@ -415,11 +434,11 @@ func _draw() -> void:
 		if k in ["gas","rem","blk","angkat"]: a = maxf(a,0.6)
 		var ink := Color(Ui.PAPER,(0.35+0.6*a)*op)
 		a *= op
-		if k == "act" or k == "spawn":
+		if k in ["act","spawn","mesin","spion"]:
 			var sb := Ui.box(Color(Ui.GLASS,0.45*a).lerp(Ui.BRICK,p),int(r.size.y*0.5))
 			sb.border_color = Color(Ui.GOLD,0.5*a)
 			draw_style_box(sb,r.grow(-3.0*p))
-			text(("Naik" if game.foot else "Turun") if k == "act" else "Panggil",c,ink,int(15*ks))
+			text(label_tombol(k),c,ink,int((13 if k == "spion" else 15)*ks))
 			continue
 		var big: bool = k in PEDALS
 		glass(c,r.size.x*0.5*(1.0-0.08*p),p,a)
@@ -427,19 +446,23 @@ func _draw() -> void:
 			draw_set_transform(c,0.0,Vector2(ks,ks)); icon(k,Vector2(0,-5),ink); draw_set_transform(Vector2.ZERO)
 			text({"gas":"Gas","rem":"Rem","blk":"Drift","angkat":"Angkat"}[k],c+Vector2(0,23*ks),Color(ink,ink.a*0.8),int(10*ks))
 		else: icon(k,c,ink)
-	if not game.foot: draw_speedo()
 	draw_map()
 
 func draw_speedo() -> void:
+	if game.cam_mode == 1 and not game.foot: return  # sudah ada di speedometer motor
 	var ks: float = game.btn_scale
 	var c := Vector2((156.0*ks+size.x-322.0*ks)*0.5,size.y-30)
 	if game.left_handed: c.x = size.x-c.x
-	var num := "%d" % int(round(shown_speed))
-	text(num,c+Vector2(1,-9),Color(0,0,0,0.45),34); text(num,c+Vector2(0,-10),Ui.PAPER,34)
-	text("km/j  ·  gigi %d" % game.gear,c+Vector2(0,14),Color(Ui.PAPER,0.75),11)
-	var f := clampf(game.rpm/9800.0,0.0,1.0)
-	draw_arc(c+Vector2(0,12),48,PI*1.08,PI*1.92,32,Color(1,1,1,0.18),2,true)
-	draw_arc(c+Vector2(0,12),48,PI*1.08,PI*(1.08+0.84*f),32,Ui.BRICK if f > 0.84 else Ui.GOLD,3,true)
+	var num := str(shown_num)
+	_teks_speedo(num,c+Vector2(1,-9),Color(0,0,0,0.45),34); _teks_speedo(num,c+Vector2(0,-10),Ui.PAPER,34)
+	_teks_speedo("km/j  ·  gigi %d" % game.gear if game.mesin else "mesin mati",c+Vector2(0,14),Color(Ui.PAPER,0.75),11)
+	var f := clampf(shown_rpm/9800.0,0.0,1.0)
+	speedo.draw_arc(c+Vector2(0,12),48,PI*1.08,PI*1.92,32,Color(1,1,1,0.18),2,true)
+	speedo.draw_arc(c+Vector2(0,12),48,PI*1.08,PI*(1.08+0.84*f),32,Ui.BRICK if f > 0.84 else Ui.GOLD,3,true)
+
+func _teks_speedo(t: String, center: Vector2, c: Color, fs: int) -> void:
+	var w: float = ThemeDB.fallback_font.get_string_size(t,HORIZONTAL_ALIGNMENT_LEFT,-1,fs).x
+	speedo.draw_string(ThemeDB.fallback_font,center+Vector2(-w*0.5,fs*0.36),t,HORIZONTAL_ALIGNMENT_LEFT,-1,fs,c)
 
 # peta kecil: utara di atas, pemain selalu di tengah, dunia yang bergeser
 func draw_map() -> void:

@@ -2,12 +2,11 @@ extends "res://scripts/extras.gd"
 # Phase H: warga dan tanda kehidupan. Orang diam = MultiMesh (napas di shader, tanpa beban CPU),
 # hanya pejalan kaki yang digerakkan, itu pun cuma yang dekat kamera. Penempatan sama di semua HP.
 
-const SKIN := ["c99a76","b5835e","a06f4e","d8ae8a"]
 const SHIRT := ["c94f4f","4f6fa8","d9a53f","5a8a5a","e8e2d0","7a5a8a","327b91","b9623a"]
-const PANTS := Color("33353f")
+const Karakter := preload("res://scripts/karakter.gd")
 
 var folk := {}   # "pose/kelompok/petak" -> daftar [transform, warna baju]
-var walkers := []  # [node, kaki_kiri, kaki_kanan, dari, ke, fase]
+var walkers := []  # [node, orang, frame_jalan, dari, ke, fase]
 var day_folk: Array = []
 var folk_n := 0
 var bikes := []; var things := []
@@ -44,32 +43,16 @@ func orb(st: SurfaceTool, at: Vector3, size: Vector3, c: Color) -> void:
 	for i in a[Mesh.ARRAY_INDEX]:
 		mark(st,c); st.set_normal((nm[i]/size).normalized()); st.add_vertex(v[i]*size+at)
 
-# pose: 0 berdiri, 1 duduk, 2 ngobrol (tangan terangkat), 3 memotret/pegang gelas, 4 badan pejalan
-func person(pose: int, skin: Color) -> ArrayMesh:
-	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var shirt := Color(1,1,1,0)
-	var hip := 0.6 if pose == 1 else 0.86
-	for s in [-1.0,1.0]:
-		if pose == 1:
-			tube(st,Vector3(s*0.1,hip,0),Vector3(s*0.12,hip-0.02,0.38),0.08,PANTS)
-			tube(st,Vector3(s*0.12,hip-0.02,0.38),Vector3(s*0.12,0.1,0.42),0.065,PANTS)
-			orb(st,Vector3(s*0.12,0.06,0.48),Vector3(0.14,0.1,0.26),Color("2a211c"))
-		elif pose != 4:
-			tube(st,Vector3(s*0.1,hip,0),Vector3(s*0.13,0.1,0.01),0.08,PANTS)
-			orb(st,Vector3(s*0.13,0.06,0.05),Vector3(0.14,0.11,0.27),Color("2a211c"))
-		var sh := Vector3(s*0.22,hip+0.48,0)
-		var elbow := Vector3(s*0.27,hip+0.21,0.01); var hand := Vector3(s*0.28,hip-0.06,0.05)
-		if pose == 1: elbow = Vector3(s*0.26,hip+0.2,0.1); hand = Vector3(s*0.13,hip+0.09,0.3)
-		elif pose == 2 and s > 0: elbow = Vector3(0.31,hip+0.24,0.13); hand = Vector3(0.22,hip+0.43,0.33)
-		elif pose == 3: elbow = Vector3(s*0.25,hip+0.3,0.2); hand = Vector3(s*0.07,hip+0.55,0.34)
-		tube(st,sh,elbow,0.058,shirt); tube(st,elbow,hand,0.045,skin)
-	orb(st,Vector3(0,hip+0.02,0),Vector3(0.34,0.22,0.24),PANTS)
-	orb(st,Vector3(0,hip+0.3,0),Vector3(0.44,0.62,0.28),shirt)
-	tube(st,Vector3(0,hip+0.56,0),Vector3(0,hip+0.66,0),0.055,skin)
-	orb(st,Vector3(0,hip+0.79,0.01),Vector3(0.27,0.3,0.26),skin)
-	orb(st,Vector3(0,hip+0.87,-0.025),Vector3(0.3,0.2,0.3),Color("241a14"))  # rambut
-	for x in [-0.055,0.055]: orb(st,Vector3(x,hip+0.79,0.135),Vector3(0.035,0.04,0.02),Color("241a14"))
-	return st.commit()
+# pose: 0 berdiri, 1 duduk, 2 ngobrol (tangan terangkat), 3 memotret/pegang gelas
+func tampang(idx: int) -> Dictionary:
+	var t: Dictionary = Karakter.WARGA[idx].duplicate(); t["baju"] = Color(1,1,1,0)  # baju dari instance
+	return t
+
+func person(pose: int, idx: int) -> ArrayMesh:
+	var p := Karakter.duduk() if pose == 1 else Karakter.berdiri()
+	if pose == 2: p["tangan"][1] = Vector3(-0.22,1.3,0.33)
+	elif pose == 3: p["tangan"] = [Vector3(0.07,1.38,0.32),Vector3(-0.07,1.38,0.32)]
+	return Karakter.mesh(tampang(idx),p)
 
 var _folk_mat: ShaderMaterial
 func folk_mat() -> ShaderMaterial:
@@ -125,6 +108,26 @@ func bike_mesh() -> ArrayMesh:
 	orb(st,Vector3(0,0.86,0.48),Vector3(0.2,0.17,0.14),Color("e8e2c0"))
 	orb(st,Vector3(0,0.4,0.02),Vector3(0.24,0.28,0.36),Color("55585c"))  # mesin
 	tube(st,Vector3(0.13,0.28,0.0),Vector3(0.14,0.34,-0.75),0.04,steel)  # knalpot
+	tube(st,Vector3(0.14,0.34,-0.55),Vector3(0.14,0.37,-0.85),0.06,dark)  # ujung knalpot
+	for z: float in [-0.6,0.6]:
+		for k in 6:  # jari-jari
+			var a := k*PI/6.0; var r := Vector3(0,sin(a),cos(a))*0.2
+			tube(st,Vector3(0,0.29,z)-r,Vector3(0,0.29,z)+r,0.008,steel)
+		for k in 4:  # spakbor
+			var a0 := 0.45+k*0.56; var a1 := a0+0.56
+			tube(st,Vector3(0,0.29+sin(a0)*0.34,z+cos(a0)*0.34),Vector3(0,0.29+sin(a1)*0.34,z+cos(a1)*0.34),0.05,paint)
+	for s: float in [-1.0,1.0]:
+		tube(st,Vector3(s*0.09,0.29,0.6),Vector3(s*0.07,0.93,0.4),0.025,steel)  # garpu
+		tube(st,Vector3(s*0.1,0.29,-0.6),Vector3(s*0.11,0.62,-0.45),0.025,steel)  # sokbreker
+		tube(st,Vector3(s*0.1,0.29,-0.6),Vector3(s*0.1,0.32,-0.05),0.028,dark)  # lengan ayun
+		tube(st,Vector3(s*0.24,0.95,0.38),Vector3(s*0.33,0.95,0.38),0.035,dark)  # grip
+		tube(st,Vector3(s*0.2,0.95,0.38),Vector3(s*0.27,1.12,0.36),0.01,steel)  # tangkai spion
+		orb(st,Vector3(s*0.29,1.14,0.36),Vector3(0.11,0.08,0.035),dark)
+		tube(st,Vector3(s*0.1,0.3,0.05),Vector3(s*0.23,0.29,0.05),0.022,dark)  # pijakan
+		orb(st,Vector3(s*0.13,0.84,0.45),Vector3(0.07,0.05,0.06),Color("e8902a"))  # sein
+	orb(st,Vector3(0,0.66,-0.75),Vector3(0.14,0.08,0.08),Color("c0281e"))  # lampu belakang
+	tube(st,Vector3(-0.08,0.52,-0.84),Vector3(0.08,0.52,-0.84),0.045,dark)  # plat nomor
+	tube(st,Vector3(-0.1,0.3,-0.1),Vector3(-0.22,0.02,-0.14),0.018,dark)  # standar samping
 	return st.commit()
 
 # ---- penempatan ----
@@ -222,12 +225,6 @@ func folk_places() -> void:
 	origin = keep_o; dir = keep_d
 
 # ---- pejalan kaki ----
-func leg(skin: Color) -> ArrayMesh:
-	var st := SurfaceTool.new(); st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	tube(st,Vector3.ZERO,Vector3(0,-0.76,0.01),0.08,PANTS)
-	orb(st,Vector3(0,-0.8,0.05),Vector3(0.14,0.11,0.27),Color("2a211c"))
-	return st.commit()
-
 func solo(mesh: Mesh, shirt: Color, parent: Node3D) -> MultiMeshInstance3D:
 	var mm := MultiMesh.new(); mm.transform_format = MultiMesh.TRANSFORM_3D; mm.use_custom_data = true; mm.use_colors = true
 	mm.mesh = mesh; mm.instance_count = 1
@@ -237,22 +234,19 @@ func solo(mesh: Mesh, shirt: Color, parent: Node3D) -> MultiMeshInstance3D:
 
 func walker(from: Vector3, to: Vector3, phase: float) -> void:
 	var i := walkers.size()
-	var skin := Color(SKIN[i%4])
 	var node := Node3D.new(); add_child(node)
-	solo(person(4,skin),Color(SHIRT[(i*3)%SHIRT.size()]),node)
-	var legs := []
-	for x in [-0.1,0.1]:
-		var o := solo(leg(skin),Color.WHITE,node); o.position = Vector3(x,0.86,0); legs.append(o)
+	var frames := Karakter.frame_jalan(tampang(i%4))
+	var orang := solo(frames[8],Color(SHIRT[(i*3)%SHIRT.size()]),node)
 	node.position = from
 	# kotak batas rute + 110 m, dan sisa waktu jeda gerak (lihat scenery)
-	walkers.append([node,legs[0],legs[1],from,to,phase,
+	walkers.append([node,orang,frames,from,to,phase,
 		minf(from.x,to.x)-110.0,maxf(from.x,to.x)+110.0,minf(from.z,to.z)-110.0,maxf(from.z,to.z)+110.0,-1.0])
 
 func folk_commit() -> void:
 	var meshes := {}
 	for key in folk:
 		var id := [key[0],key[1]]
-		if not meshes.has(id): meshes[id] = person(key[0],Color(SKIN[key[1]]))
+		if not meshes.has(id): meshes[id] = person(key[0],key[1])
 		var o := folk_batch(meshes[id],folk[key],150.0)
 		if key[2]: day_folk.append(o)
 	var bm := bike_mesh(); var sectors := {}
@@ -306,7 +300,6 @@ func scenery(dt: float) -> void:
 		var p := from.lerp(to,(span*2.0-s if back else s)/span)
 		p.y = ground(p.x,p.z) if absf(ground(p.x,p.z)-p.y) < 1.5 else p.y
 		var d := from-to if back else to-from
-		var swing := sin((now+w[5])*6.0)*0.5
 		node.position = p+Vector3.UP*absf(cos((now+w[5])*6.0))*0.03
 		node.rotation.y = atan2(d.x,d.z)
-		w[1].rotation.x = swing; w[2].rotation.x = -swing
+		w[1].multimesh.mesh = w[2][int(fposmod((now+w[5])*6.0,TAU)/TAU*8.0)%8]

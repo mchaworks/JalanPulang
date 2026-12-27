@@ -1,5 +1,17 @@
 extends "res://scripts/social.gd"
 
+var pandang := 0.0  # sudut jalan di depan (rad): + menanjak, - menurun
+
+# mata pemain saat naik/turun: melangkah ke samping, menunduk, lalu duduk
+func kamera_naik() -> void:
+	var maju := smoothstep(0.0,0.3,naik)
+	var k := smoothstep(0.3,0.95,naik)
+	var ayun := sin(k*PI)
+	var berdiri := titik_samping(0.62)+Vector3.UP*1.72
+	var duduk := body.global_transform*Vector3(0,1.56,-0.02)
+	cam.global_position = (naik_dari+Vector3.UP*1.72).lerp(berdiri,maju).lerp(duduk,k)+Vector3.UP*ayun*0.1
+	cam.global_rotation = Vector3(-0.4*k-0.5*ayun+look.y, lerp_angle(pyaw,yaw,maju)+PI+look.x, -0.12*naik_sisi*ayun)
+
 func update_camera(dt: float, at: Vector3) -> void:
 	if in_menu:  # kamera berputar pelan di belakang menu
 		menu_t += dt*0.12
@@ -12,17 +24,28 @@ func update_camera(dt: float, at: Vector3) -> void:
 		cam.global_rotation = Vector3(look.y,(pyaw if foot else yaw)+PI+look.x,0)
 		cam.fov = kamera.fov()
 		return
+	if naik_arah != 0:
+		if cam_mode == 1:
+			kamera_naik(); return
+		at = naik_dari.lerp(pos,smoothstep(0.0,1.0,naik))
 	var jumped := cam.position.distance_to(at) > 15.0
 	cam_yaw = yaw if jumped or foot else lerp_angle(cam_yaw,yaw,minf(1.0,dt*7.0))
 	var speed := 0.0 if foot else vel.length()
 	cam.fov = lerpf(cam.fov,fov_base+7.0*smoothstep(10.0,35.0,speed),minf(1.0,dt*3.0))
 	var a := (pyaw if foot else cam_yaw if cam_mode == 0 else yaw)+look.x
+	if naik_arah != 0: a = lerp_angle(pyaw,yaw,naik)+look.x
 	var f := Vector3(sin(a),0,cos(a))
 	if cam_mode == 1 and not foot:  # mata pengendara, ikut badan motor
-		cam.global_position = body.global_transform*Vector3(0,1.56,-0.02)
+		# pandangan ikut kemiringan motor dan tinggi jalan 10 m di depan (puncak, lembah)
+		var depan := ground(pos.x+sin(yaw)*10.0,pos.z+cos(yaw)*10.0)
+		var sudut := clampf(lerpf(slope_pose(pos,yaw).x,atan2(depan-pos.y,10.0),0.6),-0.45,0.45)
+		pandang = lerpf(pandang,sudut,minf(1.0,dt*3.0))
+		var miring := smoothstep(0.03,0.22,absf(pandang))
+		cam.global_position = body.global_transform*Vector3(0,1.56+0.14*miring,-0.02)  # badan agak tegak
 		var buzz := Time.get_ticks_msec()*0.001
 		var amp := (0.0012*smoothstep(8.0,30.0,speed)+absf(susp_v)*0.004)*shake_amt
-		cam.global_rotation = Vector3(-0.3+look.y+pit*0.7+sin(buzz*47.0)*amp, yaw+PI+look.x, lean*0.35+sin(buzz*31.0)*amp*0.6)
+		var kiri := spion_raih(0); var kanan := spion_raih(1)  # melirik ke spion yang dipegang
+		cam.global_rotation = Vector3(-0.4+0.08*miring+pandang-0.15*(kiri+kanan)+look.y+pit*0.7+sin(buzz*47.0)*amp, yaw+PI+look.x+0.28*(kiri-kanan), lean*0.35+sin(buzz*31.0)*amp*0.6)
 	elif cam_mode == 1 or (foot and preload("res://scripts/world/sumbar.gd").in_mosque(ppos)):
 		cam.position = at+Vector3.UP*1.72-(Vector3.ZERO if foot else f*0.5)
 		cam.look_at(at+f*7+Vector3.UP*(1.7 if foot else 0.7))
@@ -60,7 +83,7 @@ func update_camera(dt: float, at: Vector3) -> void:
 
 func engine_sound() -> void:
 	var hz := 0.0 if foot else rpm/65.0
-	if foot or real_engine:
+	if foot or real_engine or not mesin:
 		silence(engine); return
 	var frames := engine.get_frames_available()
 	if frames <= 0: return

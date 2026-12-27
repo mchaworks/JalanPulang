@@ -31,8 +31,9 @@ func receive(id: String, data: String) -> void:
 func _make(nick: String) -> Dictionary:
 	var root: Node3D = load("res://motor.glb").instantiate(); var holder := Node3D.new()
 	holder.add_child(root); add_child(holder)
-	var walker: Node3D = load("res://orang.glb").instantiate(); add_child(walker)
-	Merge.optimize(root,"motor"); Merge.optimize(walker,"orang")
+	var walker := preload("res://scripts/karakter.gd").new(); walker.tampilan = preload("res://scripts/karakter.gd").PEMAIN; walker.otomatis = true; add_child(walker)
+	Merge.optimize(root,"motor")
+	preload("res://scripts/karakter.gd").pasang_pengendara(root.find_child("rider",true,false))
 	root.find_child("tangan",true,false).visible = false
 	var tag := Label3D.new(); tag.billboard = BaseMaterial3D.BILLBOARD_ENABLED; tag.position.y = 2.2
 	tag.pixel_size = 0.006; tag.text = nick; holder.add_child(tag)

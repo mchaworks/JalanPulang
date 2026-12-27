@@ -3,12 +3,47 @@ extends "res://scripts/flora.gd"
 const RoadGuide := preload("res://scripts/drive/road_guide.gd")
 var road_guide := RoadGuide.new()
 
+const LAMA_NAIK := 1.5  # detik
+
+func titik_samping(jarak: float) -> Vector3:  # sisi kiri motor bila naik_sisi = 1
+	var p := pos+Vector3(cos(yaw),0,-sin(yaw))*jarak*naik_sisi
+	p.y = ground(p.x,p.z)
+	return p
+
 func act() -> void:
+	if mengisi or naik_arah != 0 or spion_t >= 0.0: return
 	look = Vector2.ZERO
 	if foot and Vector2(ppos.x-pos.x,ppos.z-pos.z).length() < 3:
-		foot = false; fallen = false; lean = 0
+		foot = false; fallen = false; lean = 0; vel = Vector2.ZERO
+		naik_sisi = 1.0 if (ppos-pos).dot(Vector3(cos(yaw),0,-sin(yaw))) >= 0.0 else -1.0
+		naik_dari = ppos; naik = 0.0; naik_arah = 1
 	elif not foot and vel.length() < 2:
-		foot = true; vel = Vector2.ZERO; pyaw = yaw; ppos = pos+Vector3(cos(yaw),0,-sin(yaw))*1.2
+		matikan_mesin(); vel = Vector2.ZERO; lean = 0; pyaw = yaw
+		naik_sisi = 1.0; naik_dari = titik_samping(1.2); naik = 1.0; naik_arah = -1
+
+func langkah_naik(dt: float) -> void:
+	if naik_arah == 0 or in_menu: return
+	naik = clampf(naik+naik_arah*dt/LAMA_NAIK,0.0,1.0)
+	if naik_arah > 0 and naik >= 1.0: naik_arah = 0
+	elif naik_arah < 0 and naik <= 0.0:
+		naik_arah = 0; foot = true; ppos = naik_dari
+
+func matikan_mesin() -> void:
+	mesin = false; starter_t = 0.0
+
+func toggle_mesin() -> void:
+	if mengisi or foot or naik_arah != 0: return
+	if not mesin:
+		mesin = true; starter_t = 1.4
+	elif vel.length() < 2.0: matikan_mesin()
+	else: call("toast","Berhenti dulu sebelum mematikan mesin")
+
+func toggle_spion() -> void:
+	if foot or naik_arah != 0 or spion_t >= 0.0: return
+	if vel.length() >= 2.0:
+		call("toast","Berhenti dulu sebelum mengatur spion"); return
+	jalu_bawah = not jalu_bawah; spion_t = 0.0
+	call("toast","Spion jalu: "+("bawah" if jalu_bawah else "atas"))
 
 func spawn() -> void:
 	if not foot: return
@@ -16,16 +51,19 @@ func spawn() -> void:
 	vel = Vector2.ZERO; lean = 0; fallen = false
 
 func drive(dt: float) -> void:
+	if spion_t >= 0.0 and not in_menu:
+		spion_t += dt
+		if spion_t >= LAMA_SPION*2.0: spion_t = -1.0
 	var fwd := Vector2(sin(yaw),cos(yaw)); var side := Vector2(fwd.y,-fwd.x)
 	var vf := vel.dot(fwd); var vs := vel.dot(side); var sp := absf(vf)
 	# pinggir aspal ke tanah berubah bertahap, tidak mendadak
 	var off_k := smoothstep(5.2,6.8,road_dist(pos.x,pos.z)); var off := off_k > 0.5
 	var old_road := noise(pos.x/60.0,pos.z/60.0) > 0.6
 	var mu := lerpf(0.88 if old_road else 0.95,0.55,off_k)*(0.7 if wet else 1.0)
-	var on := not foot and not fallen
+	var on := not foot and not fallen and naik_arah == 0 and not mengisi
 	var kx: float = hud.stick.x if on else 0.0
 	kx = signf(kx)*maxf(0.0,absf(kx)-0.08)/0.92  # zona mati jempol
-	var gas: bool = on and hud.held("gas"); var brk: bool = on and hud.held("rem"); var rear: bool = on and hud.held("blk")
+	var gas: bool = on and mesin and fuel > 0.0 and starter_t <= 0.0 and spion_t < 0.0 and hud.held("gas"); var brk: bool = on and hud.held("rem"); var rear: bool = on and hud.held("blk")
 	var inp := -(0.45*kx+0.55*kx*kx*kx)
 	if on and assist and absf(kx) < 0.12 and sp > 3 and vf > 0:
 		if road_guide.paths.is_empty(): road_guide.build(road_net())
@@ -43,7 +81,13 @@ func drive(dt: float) -> void:
 	brake_in = move_toward(brake_in,1.0 if brk else 0.0,dt*(5.0 if brk else 10.0))
 	var vf_before := vf
 	var ratio: float = [0,2.6,1.9,1.5,1.22,1.05,0.92][gear]
-	rpm += ((4500.0 if gas and sp < 6 else maxf(1200,sp*ratio*190))-rpm)*minf(1,dt*12); shift -= dt
+	if not mesin: rpm = move_toward(rpm,0.0,dt*3500.0)
+	elif starter_t > 0.0:  # dinamo starter memutar, lalu mesin menyambar
+		starter_t -= dt
+		var tuju := 450.0+150.0*sin(starter_t*40.0) if starter_t > 0.5 else 2200.0
+		rpm += (tuju-rpm)*minf(1,dt*12)
+	else: rpm += ((4500.0 if gas and sp < 6 else maxf(1200,sp*ratio*190))-rpm)*minf(1,dt*12)
+	shift -= dt
 	if shift <= 0:
 		if rpm > 8200 and gear < 6: gear += 1; shift = 0.3
 		elif rpm < 3200 and gear > 1: gear -= 1; shift = 0.2
@@ -80,7 +124,7 @@ func drive(dt: float) -> void:
 		if blocked_at(next,n): hit = true; break
 		n = next
 	if (hit and sp > 18) or pit > 1.15:
-		fallen = true; foot = true; pit = 0; pw = 0; pyaw = yaw
+		matikan_mesin(); fallen = true; foot = true; pit = 0; pw = 0; pyaw = yaw
 		ppos = pos+Vector3(sin(yaw),0,cos(yaw))*(-3.0 if hit else 3.0); vel *= 0.2
 	pos.x = n.x; pos.z = n.y  # berhenti di titik aman terakhir
 	if hit: vel *= -0.2

@@ -12,7 +12,7 @@ func frames(n: int) -> void:
 func place(a: float) -> void:  # taruh motor di jalan lingkar pada sudut a
 	var p: Vector2 = Vector2(cos(a),sin(a))*g.rr(a)
 	var q: Vector2 = Vector2(cos(a+0.01),sin(a+0.01))*g.rr(a+0.01)
-	g.foot = false; g.fallen = false
+	g.foot = false; g.mesin = true; g.fallen = false
 	g.yaw = atan2(q.x-p.x,q.y-p.y)
 	g.pos = Vector3(p.x,g.ground(p.x,p.y),p.y)
 	g.vel = Vector2.ZERO; g.vy = 0.0; g.look = Vector2.ZERO; g.cam_yaw = g.yaw

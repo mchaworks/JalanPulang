@@ -281,7 +281,7 @@ impl JpTerrain {
                 let road_d = self.road(x, z).0 as f32 as f64;
                 let c = self.color(x, z, y, normal.y as f64, road_d);
                 if s == 1 && road_d < 12.0 {
-                    y -= 0.4;
+                    y -= 0.12;
                 }
                 if s > 1 && road_d < 22.0 {
                     y -= 1.0;

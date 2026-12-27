@@ -35,6 +35,8 @@ const PAD_Y := 1.2
 const DECK_Y := -1.2
 const DOCK := Rect2(-84,88.4,46,3.2)
 const RANAU_PAVED := [Rect2(-7,58,10,16),Rect2(-40,88.4,46,3.2),Rect2(-15,108,7,9)]
+# area yang tidak boleh ditimpa pelataran atau pohon acak: parkir, dua setapak, gazebo, warung, spot foto
+const RANAU_BERSIH := [Rect2(-7,58,10,16),Rect2(-30,61.2,23.1,1.6),Rect2(-25.8,62,1.6,56),Rect2(-32.3,59.7,4.6,4.6),Rect2(-13.6,108,7,9),Rect2(-46,73,14,18)]
 const RANAU_BLOCKS := [Rect2(-12,108.5,4,8),Rect2(-32.3,59.7,0.6,0.6),Rect2(-28.3,59.7,0.6,0.6),Rect2(-32.3,63.7,0.6,0.6),Rect2(-28.3,63.7,0.6,0.6)]
 
 var paved_cells := {}  # petak 8 m -> [a, b, setengah lebar] jalan setapak

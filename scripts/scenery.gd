@@ -1,6 +1,6 @@
 extends "res://scripts/controls.gd"
 
-const DAY_STEP := 75.0  # detik per suasana
+const DAY_STEP := 450.0  # detik per suasana
 const HOUR_NAMES := ["pagi","siang","sore","golden hour","senja","malam"]
 # [tinggi matahari, arah, warna, energi, langit atas, cakrawala, kabut, ambient, lampu, pekat bayangan, pendar daun]
 const TIMES := [
@@ -183,11 +183,18 @@ func drape(_list: Array, origin: Vector3, heading: float, offset: Vector3, size:
 	var bottom := offset.y-size.y*0.5-(0.25 if flat else 0.0)
 	var nx := maxi(1,ceili(size.x)); var nz := maxi(1,ceili(size.z))
 	var grid := []  # titik tanah
+	var tegak := not flat and minf(size.x,size.z) > 0.3 and maxf(size.x,size.z) <= 4.0
+	var level := hgt(origin.x,origin.z)
+	if tegak and offset.y-size.y*0.5 <= 0.12:  # kaki diteruskan sampai tanah terendah
+		for sx: float in [-0.5,0.5]:
+			for sz: float in [-0.5,0.5]:
+				var c := origin+b*Vector3(offset.x+size.x*sx,0,offset.z+size.z*sz)
+				bottom = minf(bottom,hgt(c.x,c.z)-level-0.05)
 	for i in nx+1:
 		var column := []
 		for j in nz+1:
 			var w := origin+b*Vector3(offset.x-size.x*0.5+size.x*i/nx,0,offset.z-size.z*0.5+size.z*j/nz)
-			column.append(Vector3(w.x,hgt(w.x,w.z),w.z))
+			column.append(Vector3(w.x,level if tegak else hgt(w.x,w.z),w.z))
 		grid.append(column)
 	var col := Color(color)
 	var up := Vector3.UP*top; var down := Vector3.UP*bottom
@@ -747,12 +754,17 @@ func apply_light(dt: float) -> void:
 	var night := lerpf(a[8],b[8],w)
 	var lamps := maxf(night,maxf(rain_mix*0.35,fog_mix*0.5))
 	lamp_mat.emission_energy_multiplier = night*2.0+(lamps-night)
-	headlight.light_energy = lamps*7.0; headlight.visible = lamps > 0.05
+	headlight.light_energy = lamps*7.0; headlight.visible = mesin and lamps > 0.05
 	atur_lampu_jalan(lamps)
 	var glow := lerpf(a[10],b[10],w)*(1.0-cover*0.4)
 	for m in tree_mats(): m.set_shader_parameter("glow",glow)
 	grass_mat.set_shader_parameter("glow",glow*0.7)
 	rain.emitting = rain_mix > 0.25
+	# tambalan basah hanya saat hujan, dan hanya di aspal dan tanah
+	if rain_mix > 0.05 and road_mat.roughness_texture == null:
+		basah(road_mat,0.22); basah(ground_mat,0.55)
+	elif rain_mix <= 0.05 and road_mat.roughness_texture != null:
+		road_mat.roughness_texture = null; ground_mat.roughness_texture = null
 	road_mat.roughness = lerpf(0.95,0.22,rain_mix); road_mat.metallic = 0.3*rain_mix
 	if _bulat_mat: _bulat_mat.set_shader_parameter("hujan",rain_mix)
 	if _bulat_srgb: _bulat_srgb.set_shader_parameter("hujan",rain_mix)
@@ -929,8 +941,6 @@ func ruko(boxes: Array, lamps: Array, p: Vector3, h: float, high: float, k: int)
 		q.call(Vector3(3.2,y-0.3,1.6),Vector3(0.4,0.6,0.9),"d8d8d4")  # AC
 
 func spbu_detail(boxes: Array, lamps: Array, p: Vector3, h: float) -> void:
-	for z: float in [-2.0,2.0]:
-		for s: float in [-1.0,1.0]: nosel(p,h,s,z,"2f6b45" if s > 0 else "2f5c8a")
 	var q := func(o: Vector3, s: Vector3, c: String): part(fine,p,h,o,s,c)
 	for y in [4.45,4.75]: q.call(Vector3(0,y,0),Vector3(8.12,0.08,10.12),"f4f4ee")
 	for z in [-2.0,2.0]:
@@ -1022,19 +1032,6 @@ func detail_rumah(p: Vector3, h: float, front: float, i: int, base: float, top: 
 		kayu(p,h,Vector3(x,(base+top)*0.5,z),Vector3(0.07,top-base,0.07),"6f747a")
 		for n in 3: kayu(p,h,Vector3(x,base+0.45+n*0.9,z),Vector3(0.09,0.04,0.1),"3a3a3c")
 
-# nosel: dudukan, badan, moncong, pelatuk, pelindung, lalu selang melengkung ke badan pompa
-func nosel(p: Vector3, h: float, s: float, z: float, warna: String) -> void:
-	var q := func(o: Vector3, u: Vector3, c: String): kayu(p,h,Vector3(s*o.x,o.y,z+o.z),u,c)
-	q.call(Vector3(0.33,1.16,0.3),Vector3(0.06,0.2,0.14),"2a2a2c")
-	q.call(Vector3(0.39,1.2,0.3),Vector3(0.09,0.09,0.09),warna)
-	q.call(Vector3(0.39,1.12,0.3),Vector3(0.07,0.1,0.07),warna)
-	tabung([Vector3(s*0.39,1.25,z+0.3),Vector3(s*0.41,1.36,z+0.24),Vector3(s*0.45,1.37,z+0.19)],p,h,0.016,"c4c9cc")
-	q.call(Vector3(0.45,1.13,0.3),Vector3(0.012,0.11,0.03),"b8bcc0")
-	q.call(Vector3(0.48,1.11,0.3),Vector3(0.012,0.15,0.055),"1a1a1a")
-	q.call(Vector3(0.45,1.035,0.3),Vector3(0.07,0.012,0.055),"1a1a1a")
-	tabung([Vector3(s*0.39,1.07,z+0.3),Vector3(s*0.75,-0.1,z+0.15),Vector3(s*0.31,0.55,z-0.1)],p,h,0.022,"141414")
-	for y: float in [0.55,1.07]: q.call(Vector3(0.36,y,0.3 if y > 1.0 else -0.1),Vector3(0.07,0.05,0.07),"d9b24a")
-
 # rangka rumah: kasau, reng/genteng, kusen jendela, balok teras, umpak
 func rangka(p: Vector3, h: float, front: float, base: float, top: float, rise: float, cz: float, long: float, layout: Array, pelana: bool, atap: String) -> void:
 	var warna := Color(atap)
@@ -1116,7 +1113,8 @@ void fragment(){
 	}
 	c *= 1.0+t*(1.0-smoothstep(14.0,45.0,length(VERTEX)));
 	vec2 b = lp.xz+lp.y*0.3;
-	float lembap = smoothstep(0.56-0.3*hujan,0.72-0.3*hujan,vn(b*1.6)*0.7+vn(b*5.0)*0.3);  // basah makin luas saat hujan
+	float lembap = 0.0;
+	if (hujan > 0.01) lembap = hujan*smoothstep(0.56-0.3*hujan,0.72-0.3*hujan,vn(b*1.6)*0.7+vn(b*5.0)*0.3);  // basah hanya saat hujan
 	c *= 1.0-0.2*lembap;
 	if (srgb && !OUTPUT_IS_SRGB) c = pow(c,vec3(2.2));
 	ALBEDO = c; ROUGHNESS = mix(0.92,0.18,lembap);

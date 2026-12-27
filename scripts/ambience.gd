@@ -72,9 +72,10 @@ func _process(dt: float) -> void:
 		elif vol <= 0.005 and player.playing: player.stop()
 
 func drive_sound(dt: float) -> void:
-	var on: bool = not game.foot and not game.in_menu
+	var on: bool = game.mesin and not game.foot and not game.in_menu
 	var load_v: float = lerpf(0.55,0.95,game.throttle)*(0.7 if game.shift > 0.12 else 1.0) if on else 0.0
-	tone_rpm = lerpf(tone_rpm,maxf(1100.0,game.rpm),minf(1.0,dt*14.0))
+	if on and game.starter_t > 0.5: load_v = 0.35+0.25*sin(game.starter_t*40.0)  # bunyi starter
+	tone_rpm = lerpf(tone_rpm,maxf(600.0,game.rpm),minf(1.0,dt*14.0))
 	var rpm: float = tone_rpm
 	for i in motors.size():
 		var m: AudioStreamPlayer = motors[i][0]
