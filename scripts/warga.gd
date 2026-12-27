@@ -292,8 +292,8 @@ func scenery(dt: float) -> void:
 		var node: Node3D = w[0]
 		var from: Vector3 = w[3]; var to: Vector3 = w[4]
 		# kotak batas rute + 110 m: membuang pejalan kaki yang jauh tanpa hitung ruas garis
-		var near := out and at.x > w[6] and at.x < w[7] and at.z > w[8] and at.z < w[9] \
-			and Geometry2D.get_closest_point_to_segment(Vector2(at.x,at.z),Vector2(from.x,from.z),Vector2(to.x,to.z)).distance_to(Vector2(at.x,at.z)) < 110.0
+		# GDScript tidak punya sambungan baris; semua syarat ditulis dalam satu ekspresi
+		var near := out and at.x > w[6] and at.x < w[7] and at.z > w[8] and at.z < w[9] and Geometry2D.get_closest_point_to_segment(Vector2(at.x,at.z),Vector2(from.x,from.z),Vector2(to.x,to.z)).distance_to(Vector2(at.x,at.z)) < 110.0
 		if node.visible != near: node.visible = near
 		if not near: continue
 		# badan berayun dari waktu, bukan dari delta: cukup 12 Hz, mata tidak melihat bedanya
