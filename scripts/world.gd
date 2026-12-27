@@ -33,7 +33,7 @@ func chunk_data(cx: int, cz: int) -> Dictionary:
 	if native != null and cz < 10:
 		h = native.chunk_heights(x0,z0)
 		for i in 33:
-			for j in 33: h[i*33+j] += erosi_delta(x0+(i-1)*7.5,z0+(j-1)*7.5)
+			for j in 33: h[i*33+j] += erosi_delta(x0+(i-1)*7.5,z0+(j-1)*7.5)+bukit_terjun(x0+(i-1)*7.5,z0+(j-1)*7.5)
 	else:
 		for i in 33:
 			for j in 33: h[i*33+j] = hgt_raw(x0+(i-1)*7.5,z0+(j-1)*7.5)
@@ -350,6 +350,8 @@ func road_type(id: int, p: Vector2) -> int:
 	if branch == 1 and p.distance_to(ZONES[1][1]) < 110.0: return 4  # tanjakan atas beton
 	if branch == 2: return 3  # hutan: aspal retak, sempit
 	if branch == 0: return 1
+	for j in jalur_baru:
+		if j[0] == branch: return j[2]
 	if id >= 7 or id == 6: return 0  # jalan danau dan jalan masuknya mulus
 	if id == 1 and VILLAGES.any(func(v): return absf(wrapf(p.angle()-v[0],-PI,PI))*p.length() < v[1]*9.0+14.0): return 6
 	var n := noise(p.x/110.0+31.0,p.y/110.0)
@@ -533,7 +535,7 @@ void fragment(){
 	if (has_depth*disc > 0.5) depth = texture(depth_map,(w.xz-vec2(-320.0,-155.0))/vec2(300.0,490.0)).r;
 	c = mix(vec3(0.19,0.2,0.11),c,smoothstep(0.0,0.45,depth));  // dasar berpasir kelihatan di tepi
 	c = mix(c,shallow,smoothstep(0.1,0.45,depth)*(1.0-smoothstep(0.45,0.9,depth))*0.35*has_depth);  // pita dangkal
-	ALBEDO = mix(c,sky_color,0.06+f*0.52);
+	ALBEDO = mix(c,sky_color,0.03+f*0.62);
 	if (rain > 0.01) {
 		vec2 cell = floor(w.xz*1.4); vec2 local = fract(w.xz*1.4)-0.5;
 		float phase = fract(TIME*1.3+fract(sin(dot(cell,vec2(12.9,78.2)))*43758.5));

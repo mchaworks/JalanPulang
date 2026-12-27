@@ -449,7 +449,14 @@ func erosi_delta(x: float, z: float) -> float:
 func hgt_raw(x: float, z: float) -> float:
 	var h := hgt_core(x,z)
 	if Sumbar.covers(x,z): h = Sumbar.height(self,x,z,h)
-	return h+erosi_delta(x,z)
+	return h+erosi_delta(x,z)+bukit_terjun(x,z)
+
+# bukit di belakang air terjun; ditambahkan di GDScript supaya hasil Rust tidak perlu diubah
+func bukit_terjun(x: float, z: float) -> float:
+	if terjun_ujung == Vector2.INF: return 0.0
+	var d := Vector2(x,z).distance_to(terjun_ujung+terjun_arah*47.0)
+	if d >= 26.0: return 0.0
+	return 20.0*(1.0-smoothstep(14.0,26.0,d))*smoothstep(12.0,20.0,road_dist(x,z))
 
 func hgt_core(x: float, z: float) -> float:
 	if native != null: return native.hgt_raw(x,z)
@@ -511,6 +518,8 @@ const ZONES := [
 	["Padang Ilalang",Vector2(230,230),4.0,80.0,150.0,0.785]]
 var branches: Array = []  # [PackedVector2Array]
 var branch_grid := {}
+var terjun_ujung := Vector2.INF; var terjun_arah := Vector2.ZERO
+var jalur_baru := []; var tinggi_cabang := []  # Phase 11: [indeks cabang, nama, jenis aspal, saung]
 
 var native = null  # JpTerrain dari Rust; null = pakai GDScript
 
@@ -544,7 +553,7 @@ func build_branches() -> void:
 		for i in count+1:
 			var u: float = clampf((run[i]-8.0)/(total-8.0-12.0),0.0,1.0)  # datar dulu di pertigaan
 			hs[i] = lerpf(ry(a),z[2],lerpf(u,smoothstep(0.0,1.0,u),0.15))
-		branches.append(line)
+		branches.append(line); tinggi_cabang.append(hs)
 		for i in count: add_seg(line[i],line[i+1],hs[i],hs[i+1],n)
 
 	var link := PackedVector2Array(); var hs := []  # jalan masuk Danau Ranau
@@ -573,7 +582,35 @@ func build_branches() -> void:
 		y0 = lerpf(y0,end_y,smoothstep(0.0,1.0,1.0-clampf((total-climbed+up[i].distance_to(up[i+1])-25.0)/130.0,0.0,1.0)))
 		y1 = lerpf(y1,end_y,smoothstep(0.0,1.0,1.0-clampf((total-climbed-25.0)/130.0,0.0,1.0)))
 		add_seg(up[i],up[i+1],y0,y1,branches.size())
+	# Punggung Bukit dan Kebun menyambung jalan buntu; Hutan memotong antara lingkar dalam dan luar
+	var ia: int = branches[2].size()-15; var ib: int = branches[0].size()-15
+	var ja: Vector2 = branches[2][ia]; var jb: Vector2 = branches[0][ib]
+	var arah := (jb-ja).normalized().orthogonal()
+	if arah.y > 0.0: arah = -arah  # melengkung menjauhi danau
+	tambah_jalur(ja,jb,tinggi_cabang[2][ia],tinggi_cabang[0][ib],arah*40.0,18.0,8.0,["Jalur Punggung Bukit",3,"Puncak Pandang"])
+	var ka: int = branches[1].size()-15; var kb: int = branches[3].size()-15
+	tambah_jalur(branches[1][ka],branches[3][kb],tinggi_cabang[1][ka],tinggi_cabang[3][kb],Vector2(25,25),10.0,0.0,["Jalur Kebun",1,"Saung Kebun"])
+	var ha: Vector2 = Vector2(cos(4.1),sin(4.1))*rr(4.1); var hb: Vector2 = Vector2(cos(4.35),sin(4.35))*r2(4.35)
+	tambah_jalur(ha,hb,ry(4.1),ry(4.35),(hb-ha).normalized().orthogonal()*50.0,22.0,4.0,["Jalur Hutan",5,"Saung Hutan"])
+	# jalan kecil dari tengah Jalur Hutan menuju air terjun tersembunyi
+	var hutan: PackedVector2Array = branches[jalur_baru.back()[0]]
+	var pangkal := hutan[hutan.size()/2]
+	terjun_ujung = pangkal+Vector2(-48,36); terjun_arah = (terjun_ujung-pangkal).normalized()
+	var yt := (ry(4.1)+ry(4.35))*0.5+4.0
+	tambah_jalur(pangkal,terjun_ujung,yt,yt-1.0,Vector2(0,8),5.0,0.0,["Air Terjun Tersembunyi",5,"Air Terjun"])
 	setup_native()
+
+func tambah_jalur(a: Vector2, b: Vector2, ya: float, yb: float, lengkung: Vector2, liku: float, bukit: float, info: Array) -> void:
+	var jalur := PackedVector2Array(); var jh := []
+	var ruas := int(a.distance_to(b)/6.0)+1
+	var samping := (b-a).normalized().orthogonal()
+	for i in ruas+1:
+		var t := float(i)/ruas
+		jalur.append(a.lerp(b,t)+lengkung*sin(t*PI)+samping*(sin(t*TAU*3.0)*sin(t*PI)*liku))
+		jh.append(lerpf(ya,yb,smoothstep(0.08,0.92,t))+bukit*pow(sin(t*PI),2.0))
+	jalur_baru.append([branches.size()]+info)
+	branches.append(jalur)
+	for i in ruas: add_seg(jalur[i],jalur[i+1],jh[i],jh[i+1],branches.size())
 
 func branch_dist(p: Vector2) -> float:
 	var d := 999.0

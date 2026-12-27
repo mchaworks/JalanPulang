@@ -4,10 +4,10 @@ const Shell := preload("res://scripts/ui/shell.gd")
 # skala 3D, bayangan, jarak pandang, radius rumput, kepadatan rumput, pohon detail, pohon jauh,
 # LOD tanah, hiasan, tetes hujan, batas fps, kabut tambahan
 const QUALITY := [
-	[0.75,24.0,1500.0,2,9,90.0,450.0,260.0,350.0,150,30,0.001],
-	[0.8,40.0,1800.0,2,12,115.0,600.0,350.0,500.0,220,60,0.0004],
-	[1.0,60.0,2500.0,3,18,200.0,1000.0,500.0,900.0,400,60,0.0],
-	[1.0,85.0,3000.0,4,20,260.0,1200.0,600.0,1100.0,500,60,0.0]]
+	[0.75,30.0,1500.0,2,9,90.0,450.0,260.0,350.0,150,30,0.001],
+	[0.8,55.0,1800.0,2,12,115.0,600.0,350.0,500.0,220,60,0.0004],
+	[1.0,75.0,2500.0,3,18,200.0,1000.0,500.0,900.0,400,60,0.0],
+	[1.0,110.0,3000.0,4,20,260.0,1200.0,600.0,1100.0,500,60,0.0]]
 var spike_now := 0.0; var spike_show := 0.0; var spike_t := 0.0
 var uji_aktif := false; var spion_mati := false  # diatur perf_log
 var level := 1; var hot := false; var slow_t := 0.0; var stats: Label; var shell: CanvasLayer; var volume := 0.8
@@ -86,9 +86,17 @@ func apply_quality(v: int) -> void:
 	get_viewport().msaa_3d = [Viewport.MSAA_DISABLED,Viewport.MSAA_2X,Viewport.MSAA_4X,Viewport.MSAA_4X][v]
 	if RenderingServer.get_current_rendering_method() == "mobile": get_viewport().msaa_3d = Viewport.MSAA_DISABLED
 	# tiap cascade menggambar ulang semua pelempar bayangan: HP lemah cukup 1
-	sun.directional_shadow_mode = [DirectionalLight3D.SHADOW_ORTHOGONAL,DirectionalLight3D.SHADOW_ORTHOGONAL,
+	sun.directional_shadow_mode = [DirectionalLight3D.SHADOW_ORTHOGONAL,DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS,
 		DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS,DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS][v]
-	RenderingServer.directional_shadow_atlas_set_size(1024 if v == 0 else 2048,true)
+	RenderingServer.directional_shadow_atlas_set_size([1024,2048,2048,4096][v],true)
+	# split dekat dirapatkan untuk kamera motor; blend menghilangkan garis antar cascade
+	sun.directional_shadow_split_1 = [0.1,0.22,0.18,0.08][v]
+	sun.directional_shadow_split_2 = 0.22; sun.directional_shadow_split_3 = 0.5
+	sun.directional_shadow_blend_splits = v >= 2
+	sun.directional_shadow_fade_start = 0.82
+	sun.shadow_bias = [0.08,0.06,0.05,0.04][v]; sun.shadow_normal_bias = [2.0,1.6,1.4,1.2][v]
+	RenderingServer.directional_soft_shadow_filter_set_quality([RenderingServer.SHADOW_QUALITY_HARD,RenderingServer.SHADOW_QUALITY_SOFT_LOW,
+		RenderingServer.SHADOW_QUALITY_SOFT_LOW,RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM][v])
 	sun.shadow_enabled = q[1] > 0; sun.directional_shadow_max_distance = maxf(q[1],1.0)
 	cam.far = q[2]; grass_r = q[3]; grass_n = q[4]; terrain_lod = q[7]; fog_extra = q[11]; sky_t = 1.0
 	grass_mat.set_shader_parameter("fade",16.0*grass_r)

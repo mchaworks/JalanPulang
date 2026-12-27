@@ -305,7 +305,7 @@ func _bangun_gondola() -> void:
 		kabel.append(p)
 		var yaw := atan2(b.x-a.x,b.z-a.z); var samping := Vector3(cos(yaw),0,-sin(yaw))
 		for x in [-1.8,1.8]:
-			var kaki := p+samping*x
+			var kaki: Vector3 = p+samping*x
 			benda(self,silinder(0.2,p.y-dasar+0.3,6,0.11),Vector3(kaki.x,(p.y+dasar)*0.5,kaki.z),"6b7075")
 			kotak(self,Vector3(0.7,0.25,0.7),Vector3(kaki.x,dasar+0.1,kaki.z),"8d8778",Vector3(0,yaw,0))
 			for k in 4: baut(self,Vector3(kaki.x+cos(k*PI/2)*0.25,dasar+0.24,kaki.z+sin(k*PI/2)*0.25))
@@ -397,7 +397,8 @@ func _aksi() -> void:
 			mode = LARI; t = 0.0; laju = 0.0; layang.visible = true
 
 func _process(dt: float) -> void:
-	if game.in_menu or game.photo: tombol.visible = false; pergi.visible = false
+	if game.in_menu or game.photo:
+		tombol.visible = false; pergi.visible = false
 		for p in [mesin_suara,angin_suara,api_suara]: p.stop()
 		return
 	dt = minf(dt,0.05)

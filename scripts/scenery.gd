@@ -4,11 +4,11 @@ const DAY_STEP := 450.0  # detik per suasana
 const HOUR_NAMES := ["pagi","siang","sore","golden hour","senja","malam"]
 # [tinggi matahari, arah, warna, energi, langit atas, cakrawala, kabut, ambient, lampu, pekat bayangan, pendar daun]
 const TIMES := [
-	[-14.0,80.0,"ffd4a0",0.6,"5f9cb8","f2d3bc",0.0038,0.7,0.0,0.6,0.09,"fff0d4","f3b49a","9d8cb0"],
-	[-55.0,35.0,"fff4e2",0.95,"2f7fc0","bfe0ea",0.0010,0.65,0.0,0.85,0.11,"fffaf0","e4dfe8","93a6cc"],
-	[-30.0,-20.0,"ffdca8",0.95,"3d8fb5","ead9c4",0.0012,0.62,0.0,0.85,0.10,"fff0cc","efbd9e","9a8fb4"],
-	[-13.0,-48.0,"ffb45a",1.1,"3f8fa8","f7b47a",0.0016,0.6,0.1,0.8,0.09,"ffe6b4","ee9a80","8d73a6"],
-	[-5.0,-70.0,"ff7f5c",0.5,"3a4a7a","ee8578",0.0022,0.55,0.7,0.6,0.04,"ffc09a","d9707a","5e4a7e"],
+	[-14.0,80.0,"ffd4a0",0.75,"5f9cb8","f2d3bc",0.0038,0.66,0.0,0.6,0.09,"fff0d4","f3b49a","9d8cb0"],
+	[-55.0,35.0,"fff4e2",1.15,"2f7fc0","bfe0ea",0.0010,0.6,0.0,0.85,0.11,"fffaf0","e4dfe8","93a6cc"],
+	[-30.0,-20.0,"ffd59a",1.15,"3d8fb5","ead9c4",0.0012,0.58,0.0,0.85,0.10,"fff0cc","efbd9e","9a8fb4"],
+	[-13.0,-48.0,"ffb45a",1.25,"3f8fa8","f7b47a",0.0016,0.58,0.1,0.8,0.09,"ffe6b4","ee9a80","8d73a6"],
+	[-5.0,-70.0,"ff7f5c",0.55,"3a4a7a","ee8578",0.0022,0.55,0.7,0.6,0.04,"ffc09a","d9707a","5e4a7e"],
 	[-42.0,20.0,"9db4ff",0.2,"0b1230","26325a",0.0018,0.75,1.0,0.5,0.008,"7f90bc","46547f","232c54"]]
 
 var day_t := 1.0*DAY_STEP  # mulai siang cerah
@@ -760,6 +760,9 @@ func apply_light(dt: float) -> void:
 			mist = maxf(mist,1.0-smoothstep(spot[1]*0.5,spot[1],p.distance_to(spot[0])))
 	fog_ctl.density(lerpf(a[6],b[6],w)*0.55,mist*morning,cover,rain_mix,fog_mix,fog_extra)
 	env.ambient_light_energy = lerpf(a[7],b[7],w)
+	# pantulan tak langsung tiruan: 80% dari langit, 20% rona tanah yang mengikuti cakrawala
+	env.ambient_light_sky_contribution = 0.8
+	env.ambient_light_color = sky.sky_horizon_color.lerp(Color("7a6a48"),0.55)
 	# hamburan atmosfer: warna ikut langit dan matahari, menipis saat kabut atau hujan
 	fog_ctl.matahari(0.18*(1.0-cover)*(1.0-fog_mix))
 	if udara:
@@ -767,10 +770,12 @@ func apply_light(dt: float) -> void:
 		udara.set_shader_parameter("udara",cakrawala.lerp(sky.sky_top_color,0.45))
 		udara.set_shader_parameter("surya",cakrawala.lerp(sun.light_color,0.6*clampf(sun.light_energy,0.0,1.0)))
 		udara.set_shader_parameter("arah_surya",sun.global_transform.basis.z)
-		udara.set_shader_parameter("tebal",0.4*(1.0-fog_mix)*(1.0-rain_mix*0.7)*(1.0-cover*0.4))
+		udara.set_shader_parameter("tebal",0.46*(1.0-fog_mix)*(1.0-rain_mix*0.7)*(1.0-cover*0.4))
 		# god ray: paling kuat saat matahari rendah, hilang saat malam, mendung, hujan, kabut
 		var naik_surya: float = sun.global_transform.basis.z.y
 		var rendah_surya := smoothstep(0.0,0.08,naik_surya)*lerpf(1.0,0.7,smoothstep(0.25,0.7,naik_surya))
+		udara.set_shader_parameter("suar",smoothstep(0.0,0.06,naik_surya)*clampf(sun.light_energy,0.0,1.0)*(1.0-cover)*(1.0-fog_mix)*(1.0-rain_mix)
+			*(1.0-smoothstep(0.5,0.95,lerpf(a[8],b[8],w))))
 		udara.set_shader_parameter("sinar",0.55*rendah_surya*clampf(sun.light_energy,0.0,1.0)*(1.0-cover)*(1.0-fog_mix)*(1.0-rain_mix)
 			*(1.0-smoothstep(0.5,0.95,lerpf(a[8],b[8],w)))*(1.0-0.5*mist*morning))  # malam (bulan) dan kabut pagi
 	var night := lerpf(a[8],b[8],w)
@@ -1008,6 +1013,11 @@ func build_destinations(plain: Material) -> void:
 		var line: PackedVector2Array = branches[n]
 		var s := line[3]
 		sign_at(Vector3(s.x+6.5,hgt(s.x+6.5,s.y)+2.6,s.y),"Ke "+zone[0],true)
+	for j in jalur_baru:
+		var jp: PackedVector2Array = branches[j[0]]
+		for i in [3,jp.size()-5]:
+			var q: Vector2 = jp[i]+(jp[i+1]-jp[i]).normalized().orthogonal()*6.5
+			sign_at(Vector3(q.x,hgt(q.x,q.y)+2.6,q.y),j[1],true)
 	var box := BoxMesh.new()
 	batch(bulat(),bulat_mat(),wood); batch(atap(0.22),atap_mat(),atapsaung)
 	batch(box,lamp_mat,lamps)

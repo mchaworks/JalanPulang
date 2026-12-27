@@ -23,6 +23,15 @@ static func lahan(game) -> void:
 		var ke: Vector2 = (game.LAKE-p).normalized()
 		for i in 3: game.add_clearing(p+ke*i*5.0,5.0)
 	game.set_meta("pandang",spots)
+	for j in game.jalur_baru: game.add_clearing(_titik_saung(game,j)[0],7.0)
+	for k in 8: game.add_clearing(game.terjun_ujung+game.terjun_arah*k*3.5,11.0)
+
+# di tengah tiap jalur baru, 9 m dari as jalan: [posisi, arah menjauhi jalan]
+static func _titik_saung(game, j: Array) -> Array:
+	var jp: PackedVector2Array = game.branches[j[0]]
+	var i: int = jp.size()/2
+	var n: Vector2 = (jp[i+1]-jp[i]).normalized().orthogonal()
+	return [jp[i]+n*9.0,n]
 
 static func build(w) -> void:
 	var game = w.game
@@ -43,6 +52,13 @@ static func build(w) -> void:
 			if k%3 == 0: w.put(w.ball,g,Vector3(1.1,0.7,0.9)*(0.6+game.hash2(k,3)),"7f7b70",a)
 			elif k == 7: w.put(w.box,g,Vector3(2.4,0.14,0.16),"5a4330",a,Vector3(0,0.08,0))
 			else: w.put(w.ball,g,Vector3(1.2,0.9,1.2)*(0.6+game.hash2(k,4)*0.7),["3f6b34","567d38","4a7040"][k%3],a,Vector3(0,0.25,0))
+	for j in game.jalur_baru:
+		var titik := _titik_saung(game,j)
+		var p: Vector2 = titik[0]; var n: Vector2 = titik[1]
+		_saung(w,w.ground_at(p.x,p.y),atan2(n.x,n.y))
+		w.sign_(p.x-n.x*3.0,p.y-n.y*3.0,j[3],2.0)
+	var terjun := preload("res://scripts/world/air_terjun_hutan.gd").new()
+	terjun.game = game; game.add_child(terjun)
 	_dermaga(w,1.55)
 	_dermaga(w,-1.5)
 	_jalan(w)
