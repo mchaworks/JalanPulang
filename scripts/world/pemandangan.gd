@@ -24,6 +24,7 @@ static func lahan(game) -> void:
 		for i in 3: game.add_clearing(p+ke*i*5.0,5.0)
 	game.set_meta("pandang",spots)
 	for j in game.jalur_baru: game.add_clearing(_titik_saung(game,j)[0],7.0)
+	for d in game.datar: game.add_clearing(d[0],31.0)
 	for k in 8: game.add_clearing(game.terjun_ujung+game.terjun_arah*k*3.5,11.0)
 
 # di tengah tiap jalur baru, 9 m dari as jalan: [posisi, arah menjauhi jalan]
@@ -59,6 +60,8 @@ static func build(w) -> void:
 		w.sign_(p.x-n.x*3.0,p.y-n.y*3.0,j[3],2.0)
 	var terjun := preload("res://scripts/world/air_terjun_hutan.gd").new()
 	terjun.game = game; game.add_child(terjun)
+	var indah := preload("res://scripts/world/tempat_indah.gd").new()
+	indah.game = game; game.add_child(indah)
 	_dermaga(w,1.55)
 	_dermaga(w,-1.5)
 	_jalan(w)

@@ -449,7 +449,13 @@ func erosi_delta(x: float, z: float) -> float:
 func hgt_raw(x: float, z: float) -> float:
 	var h := hgt_core(x,z)
 	if Sumbar.covers(x,z): h = Sumbar.height(self,x,z,h)
-	return h+erosi_delta(x,z)+bukit_terjun(x,z)
+	return ratakan(x,z,h+erosi_delta(x,z)+bukit_terjun(x,z))
+
+func ratakan(x: float, z: float, h: float) -> float:
+	for d in datar:
+		var j := Vector2(x,z).distance_to(d[0])
+		if j < 48.0: return lerpf(h,d[1],1.0-smoothstep(30.0,48.0,j))
+	return h
 
 # bukit di belakang air terjun; ditambahkan di GDScript supaya hasil Rust tidak perlu diubah
 func bukit_terjun(x: float, z: float) -> float:
@@ -518,6 +524,7 @@ const ZONES := [
 	["Padang Ilalang",Vector2(230,230),4.0,80.0,150.0,0.785]]
 var branches: Array = []  # [PackedVector2Array]
 var branch_grid := {}
+var datar := []  # [pusat, tinggi] tanah rata untuk tempat indah
 var terjun_ujung := Vector2.INF; var terjun_arah := Vector2.ZERO
 var jalur_baru := []; var tinggi_cabang := []  # Phase 11: [indeks cabang, nama, jenis aspal, saung]
 
@@ -598,6 +605,11 @@ func build_branches() -> void:
 	terjun_ujung = pangkal+Vector2(-48,36); terjun_arah = (terjun_ujung-pangkal).normalized()
 	var yt := (ry(4.1)+ry(4.35))*0.5+4.0
 	tambah_jalur(pangkal,terjun_ujung,yt,yt-1.0,Vector2(0,8),5.0,0.0,["Air Terjun Tersembunyi",5,"Air Terjun"])
+	for t in [[1.2,710.0,"Pasar Senja"],[5.6,690.0,"Taman Bunga"],[5.9,680.0,"Kolam Teratai"],[0.1,800.0,"Hutan Bambu"]]:
+		var sudut: float = t[0]; var arah_t := Vector2(cos(sudut),sin(sudut))
+		var y0 := ry(sudut)+1.0
+		datar.append([arah_t*float(t[1]),y0])
+		tambah_jalur(arah_t*rr(sudut),arah_t*(float(t[1])-23.0),ry(sudut),y0,arah_t.orthogonal()*14.0,6.0,0.0,["Jalan "+t[2],1,t[2]])
 	setup_native()
 
 func tambah_jalur(a: Vector2, b: Vector2, ya: float, yb: float, lengkung: Vector2, liku: float, bukit: float, info: Array) -> void:

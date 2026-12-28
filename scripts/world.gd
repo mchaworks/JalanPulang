@@ -33,7 +33,7 @@ func chunk_data(cx: int, cz: int) -> Dictionary:
 	if native != null and cz < 10:
 		h = native.chunk_heights(x0,z0)
 		for i in 33:
-			for j in 33: h[i*33+j] += erosi_delta(x0+(i-1)*7.5,z0+(j-1)*7.5)+bukit_terjun(x0+(i-1)*7.5,z0+(j-1)*7.5)
+			for j in 33: h[i*33+j] = ratakan(x0+(i-1)*7.5,z0+(j-1)*7.5,h[i*33+j]+erosi_delta(x0+(i-1)*7.5,z0+(j-1)*7.5)+bukit_terjun(x0+(i-1)*7.5,z0+(j-1)*7.5))
 	else:
 		for i in 33:
 			for j in 33: h[i*33+j] = hgt_raw(x0+(i-1)*7.5,z0+(j-1)*7.5)

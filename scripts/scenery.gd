@@ -45,7 +45,7 @@ func part(list: Array, origin: Vector3, heading: float, offset: Vector3, size: V
 	var b := Basis(Vector3.UP,heading)
 	# Benda yang alasnya menapak: kaki diteruskan sampai titik tanah terendah, lalu diberi tabrakan.
 	# Benda di atas air, atap, dan lampu gantung tidak ikut (titik asalnya jauh dari tanah).
-	if grounded and offset.y-size.y*0.5 <= 0.12 and absf(origin.y-hgt(origin.x,origin.z)) < 0.6:
+	if grounded and offset.y-size.y*0.5 <= 0.12 and absf(origin.y-hgt(origin.x,origin.z)) < (3.0 if maxf(size.x,size.z) <= 0.25 and size.y >= 1.0 else 0.6):
 		var mid := origin+b*offset
 		var bottom := mid.y-size.y*0.5; var top := mid.y+size.y*0.5
 		var here := hgt(mid.x,mid.z); var low := here
@@ -187,7 +187,7 @@ func drape(_list: Array, origin: Vector3, heading: float, offset: Vector3, size:
 	var st: SurfaceTool = drape_tools[key]
 	var flat := offset.y+size.y*0.5 <= 0.4  # lantai: tepinya ditanam supaya tidak bercelah
 	var top := offset.y+size.y*0.5
-	var bottom := offset.y-size.y*0.5-(0.25 if flat else 0.0)
+	var bottom := offset.y-size.y*0.5-(0.8 if flat else 0.0)
 	var nx := maxi(1,ceili(size.x)); var nz := maxi(1,ceili(size.z))
 	var grid := []  # titik tanah
 	var tegak := not flat and minf(size.x,size.z) > 0.3 and maxf(size.x,size.z) <= 4.0
@@ -201,7 +201,7 @@ func drape(_list: Array, origin: Vector3, heading: float, offset: Vector3, size:
 		var column := []
 		for j in nz+1:
 			var w := origin+b*Vector3(offset.x-size.x*0.5+size.x*i/nx,0,offset.z-size.z*0.5+size.z*j/nz)
-			column.append(Vector3(w.x,level if tegak else hgt(w.x,w.z),w.z))
+			column.append(Vector3(w.x,level if tegak else (minf(hgt(w.x,w.z),mesh_height(w.x,w.z)) if flat else hgt(w.x,w.z)),w.z))
 		grid.append(column)
 	var col := Color(color)
 	var up := Vector3.UP*top; var down := Vector3.UP*bottom
@@ -249,7 +249,7 @@ func ribbon(points: Array, width: float, top: float, color: String) -> void:
 			var q := p+d.orthogonal()*width*side
 			pair.append(Vector3(q.x,hgt(q.x,q.y),q.y))
 		edges.append(pair)
-	var up := Vector3.UP*top; var down := Vector3.DOWN*0.2; var col := Color(color)
+	var up := Vector3.UP*top; var down := Vector3.DOWN*0.8; var col := Color(color)
 	for i in line.size()-1:
 		var l0: Vector3 = edges[i][0]; var r0: Vector3 = edges[i][1]; var l1: Vector3 = edges[i+1][0]; var r1: Vector3 = edges[i+1][1]
 		drape_quad(st,[l0+up,r0+up,r1+up,l1+up],Vector3.UP,col)
@@ -737,6 +737,8 @@ func atur_lampu_jalan(terang: float) -> void:
 		var kepala: Vector3 = urut[n][0]; var a: float = urut[n][1]
 		sorot[n].look_at_from_position(kepala,kepala+Vector3(-cos(a)*2.2,-3.85,-sin(a)*2.2))
 
+var grade  # color grading, dipasang main.gd
+
 func apply_light(dt: float) -> void:
 	var lag := follow_clock(dt)
 	var i := int(light_t/DAY_STEP)%TIMES.size()
@@ -774,6 +776,9 @@ func apply_light(dt: float) -> void:
 		# god ray: paling kuat saat matahari rendah, hilang saat malam, mendung, hujan, kabut
 		var naik_surya: float = sun.global_transform.basis.z.y
 		var rendah_surya := smoothstep(0.0,0.08,naik_surya)*lerpf(1.0,0.7,smoothstep(0.25,0.7,naik_surya))
+		if grade:
+			var malam := smoothstep(0.5,0.95,lerpf(a[8],b[8],w))
+			grade.atur((1.0-smoothstep(0.1,0.45,naik_surya))*(1.0-malam),malam,clampf(maxf(cover*0.7,maxf(fog_mix,rain_mix)),0.0,1.0))
 		udara.set_shader_parameter("suar",smoothstep(0.0,0.06,naik_surya)*clampf(sun.light_energy,0.0,1.0)*(1.0-cover)*(1.0-fog_mix)*(1.0-rain_mix)
 			*(1.0-smoothstep(0.5,0.95,lerpf(a[8],b[8],w))))
 		udara.set_shader_parameter("sinar",0.55*rendah_surya*clampf(sun.light_energy,0.0,1.0)*(1.0-cover)*(1.0-fog_mix)*(1.0-rain_mix)
